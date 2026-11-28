@@ -143,7 +143,7 @@ jobs:
       - run: >
           cargo check --locked
           -p lactea-abi -p lactea-eel -p lactea-preset -p lactea-jpeg -p lactea-audio
-          -p lactea-hlsl -p lactea-render -p lactea -p lactea-host
+          -p lactea-hlsl -p lactea-render -p lactea -p lactea-host -p lactea-preset-check
 
   deny:
     name: cargo-deny (licenses, advisories, sources)
@@ -177,3 +177,5 @@ jobs:
         run: shellcheck -S error scripts/*.sh oracle/*.sh
       - name: python compile
         run: python3 -m py_compile scripts/*.py oracle/*.py fixtures/audio/gen_audio.py
+      - name: preset bundle script
+        run: python3 -m unittest discover -s scripts -p 'test_preset_bundle.py' -v

@@ -15,6 +15,7 @@ members = [
     "crates/lactea-capi",
     "crates/lactea-host",
     "crates/lactea-app",
+    "crates/lactea-preset-check",
     "crates/lactea-testutil",
 ]
 

@@ -1423,6 +1423,17 @@ name = "lactea-preset"
 version = "0.2.2"
 
 [[package]]
+name = "lactea-preset-check"
+version = "0.2.2"
+dependencies = [
+ "anyhow",
+ "clap",
+ "lactea",
+ "lactea-host",
+ "wgpu",
+]
+
+[[package]]
 name = "lactea-render"
 version = "0.2.2"
 dependencies = [
