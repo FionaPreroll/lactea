@@ -189,6 +189,8 @@ struct ShaderKey {
     gl_varying_fold: bool,
     rand_max_slot: u8,
     rand_strict_name: bool,
+    max_depth: u32,
+    max_loop_iterations: Option<u32>,
 }
 
 type Translation = Result<Translated, TranslateError>;
@@ -222,6 +224,8 @@ impl ShaderCache {
             gl_varying_fold: opts.gl_varying_fold,
             rand_max_slot: opts.rand_max_slot,
             rand_strict_name: opts.rand_strict_name,
+            max_depth: opts.max_depth,
+            max_loop_iterations: opts.max_loop_iterations,
         };
         if let Some(hit) = self.entries.get(&key) {
             return hit;

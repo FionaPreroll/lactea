@@ -120,6 +120,8 @@ pub(crate) struct Tr<'a> {
     pub fold_roots: HashMap<usize, Vec<Option<usize>>>,
     /// Vertex-stage functions of the extra varyings (`Translated::folds`).
     pub folds: Vec<String>,
+    /// `Options::max_loop_iterations`: every loop draws on the per-invocation `g_loop_budget`.
+    pub loop_budget: Option<u32>,
 }
 
 pub(crate) fn wgsl_ty(t: &Ty) -> String {
@@ -358,6 +360,7 @@ impl<'a> Tr<'a> {
             undef_nan: HashSet::new(),
             fold_roots: HashMap::new(),
             folds: Vec::new(),
+            loop_budget: None,
         }
     }
 
@@ -623,6 +626,19 @@ pub(crate) fn zero_value(t: &Ty) -> String {
 }
 
 impl Tr<'_> {
+    /// First statements of every loop iteration under `Options::max_loop_iterations`: leave the loop once the
+    /// invocation's budget is spent. The budget is a module-level private variable, so it is per invocation and shared
+    /// by nested loops and by the loops of called functions; fresh names always end in `_<n>`, so it cannot collide.
+    pub fn loop_guard(&mut self) {
+        let Some(n) = self.loop_budget else { return };
+        let decl = format!("var<private> g_loop_budget: u32 = {n}u;");
+        if !self.private_decls.contains(&decl) {
+            self.private_decls.push(decl);
+        }
+        self.line("if (g_loop_budget == 0u) { break; }");
+        self.line("g_loop_budget = g_loop_budget - 1u;");
+    }
+
     /// `ty` filled with NaN. WGSL has no NaN literal and rejects a const-evaluated one, so the bits go through a
     /// module-level `var` (like `div_ieee`).
     pub fn nan_value(&mut self, ty: &Ty) -> String {

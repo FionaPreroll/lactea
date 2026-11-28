@@ -148,7 +148,17 @@ pub struct Options {
     /// instead of a stack overflow, which aborts the process. Raise it only together with the stack of the thread
     /// that translates.
     pub max_depth: u32,
+    /// Loop iterations one shader invocation (one pixel) may run, shared by all its loops (default
+    /// [`DEFAULT_MAX_LOOP_ITERATIONS`]). Every `for` / `while` / `do` loop counts down a per-invocation budget and
+    /// breaks when it is spent, so a shader cannot hang the GPU (a GPU hang ends in a lost device or a driver reset).
+    /// `None` emits the loops unbounded, as projectM does.
+    pub max_loop_iterations: Option<u32>,
 }
+
+/// Default [`Options::max_loop_iterations`]: the executed-instruction count Direct3D 9 guarantees a `ps_3_0` shader
+/// (65,535), so no shader that ran in MilkDrop 2 needs more iterations; each iteration executes at least one
+/// instruction.
+pub const DEFAULT_MAX_LOOP_ITERATIONS: u32 = 65_536;
 
 /// Default [`Options::max_depth`]: three times the deepest shader of projectM's Cream of the Crop collection (21 of
 /// 15,602 shaders in 9,606 presets). At this limit every nesting shape translates on a 1 MiB thread stack (the size of
@@ -167,6 +177,7 @@ impl Default for Options {
             rand_max_slot: 99,
             rand_strict_name: true,
             max_depth: DEFAULT_MAX_DEPTH,
+            max_loop_iterations: Some(DEFAULT_MAX_LOOP_ITERATIONS),
         }
     }
 }
@@ -265,6 +276,7 @@ pub fn translate_wrapped(
     let mut tr = emit::Tr::new(&prog, opts.prelude());
     tr.floor_mod = opts.floor_mod;
     tr.pm_flavor = opts.projectm_flavor;
+    tr.loop_budget = opts.max_loop_iterations;
     if !tr.fns.contains_key("PS") {
         return Err(TranslateError::Wrap("no PS function".into()));
     }

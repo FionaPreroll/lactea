@@ -156,7 +156,42 @@ pub struct EngineConfig {
     /// A matching entry replaces the preset's shader text (the placeholder stub). Override text is plain
     /// `\n`-separated HLSL, not the `\x01` form of preset text. Default: empty.
     pub shader_overrides: HashMap<u64, ShaderOverride>,
+    /// `loop()` / `while()` iterations a preset's expressions may run per frame, shared by all of them (per-frame,
+    /// per-vertex, custom wave and shape code; the per-frame init code draws on its loading frame's budget). A loop
+    /// that finds the budget spent ends as if its count were reached, so a preset cannot hang the render thread
+    /// (MilkDrop caps one loop at 1,048,576 iterations, but nests them). `None` = unlimited, as in projectM. Default
+    /// [`DEFAULT_LOOP_BUDGET`].
+    pub loop_budget: Option<u64>,
+    /// Bytes of `megabuf` / `gmegabuf` memory one preset's expressions may allocate (in blocks of
+    /// [`lactea_eel::MEM_BLOCK_BYTES`]); writes beyond it are dropped and read 0. Without a budget every expression
+    /// context may hold 64 MiB, and a preset has up to 50. `None` = unlimited, as in projectM. Default
+    /// [`DEFAULT_MEMORY_BUDGET`].
+    pub memory_budget: Option<usize>,
+    /// Loop iterations one invocation of a preset's warp or composite shader may run, shared by its loops; the loops
+    /// break when it is spent, so a shader cannot hang the GPU. `None` = unbounded, as in projectM. Default
+    /// [`lactea_hlsl::DEFAULT_MAX_LOOP_ITERATIONS`].
+    pub shader_loop_budget: Option<u32>,
 }
+
+/// How much of its expression budget the active preset used in the last frame ([`Engine::expression_usage`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ExpressionUsage {
+    /// `loop()` / `while()` iterations of the last frame (0 without [`EngineConfig::loop_budget`]).
+    pub loop_iterations: u64,
+    /// `megabuf` / `gmegabuf` bytes held (0 without [`EngineConfig::memory_budget`]).
+    pub memory_bytes: usize,
+    /// A loop was cut short in the last frame.
+    pub loops_cut: bool,
+    /// An allocation was refused since the preset was loaded.
+    pub memory_refused: bool,
+}
+
+/// Default [`EngineConfig::loop_budget`].
+pub const DEFAULT_LOOP_BUDGET: Option<u64> = None;
+
+/// Default [`EngineConfig::memory_budget`].
+pub const DEFAULT_MEMORY_BUDGET: Option<usize> = None;
 
 impl Default for EngineConfig {
     fn default() -> Self {
@@ -180,6 +215,9 @@ impl Default for EngineConfig {
             blend_time_user: 1.7,
             shader_overrides: HashMap::new(),
             md3_transition_patterns: engine::default_enabled_patterns(),
+            loop_budget: DEFAULT_LOOP_BUDGET,
+            memory_budget: DEFAULT_MEMORY_BUDGET,
+            shader_loop_budget: Some(lactea_hlsl::DEFAULT_MAX_LOOP_ITERATIONS),
         }
     }
 }
