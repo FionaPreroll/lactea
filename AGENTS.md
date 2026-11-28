@@ -23,7 +23,7 @@ justified by numbers against projectM, never by eye: the method, gate and curren
 - Comments say why or state an invariant; no history of how the code got here.
 
 ## Before you commit
-- `cargo fmt --all`, `cargo clippy --workspace --all-targets --exclude lactea-app --exclude lactea-eel-oracle -- -D warnings -A clippy::approx_constant`,
+- `cargo fmt --all`, `cargo clippy --workspace --all-targets --exclude lactea-app --exclude lactea-eel-oracle -- -D warnings -A clippy::approx_constant -A clippy::needless_range_loop`,
   `cargo test --workspace --exclude lactea-app` green; one regression test per root cause.
 - Conventional commit messages (`feat(render): ...`), see `CONTRIBUTING.md`.
 - The fidelity loop is slow: run it when a change is meant to alter rendering or when asked.

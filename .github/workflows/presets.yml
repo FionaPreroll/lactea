@@ -1,0 +1,80 @@
+name: presets
+
+# Builds the preset bundle for a tag `presets-v<N>` and publishes it as that release: the upstream collections at the
+# commits pinned in presets/sources.json, every preset rendered on software Vulkan (lactea-preset-check), the ones
+# within the limits packed by scripts/preset_bundle.py, with build provenance. Hosts find the newest bundle through
+# https://github.com/<repo>/releases/latest/download/lactea-presets.json.
+
+on:
+  push:
+    tags: ["presets-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: presets-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # create the release
+      id-token: write # build provenance
+      attestations: write
+    env:
+      WGPU_BACKEND: vulkan
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: lavapipe
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: version from the tag
+        run: |
+          v="${TAG#presets-v}"
+          [[ "$v" =~ ^[1-9][0-9]{0,5}$ ]] || { echo "tag must be presets-v<positive integer>"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: upstream collections at the pinned commits
+        run: |
+          fetch() {
+            git init -q "$3"
+            git -C "$3" fetch -q --depth 1 "$1" "$2"
+            git -C "$3" checkout -q FETCH_HEAD
+            [ "$(git -C "$3" rev-parse HEAD)" = "$2" ] || { echo "commit mismatch for $1"; exit 1; }
+          }
+          src=presets/sources.json
+          fetch "$(jq -r .presets.repository $src)" "$(jq -r .presets.commit $src)" "$RUNNER_TEMP/cream"
+          fetch "$(jq -r .textures.repository $src)" "$(jq -r .textures.commit $src)" "$RUNNER_TEMP/texpack"
+          echo "TEXTURES=$RUNNER_TEMP/texpack/$(jq -r .textures.subdirectory $src)" >> "$GITHUB_ENV"
+      - run: cargo build --locked --release -p lactea-preset-check
+      - name: render every preset
+        run: |
+          for s in 0 1 2 3; do
+            target/release/lactea-preset-check "$RUNNER_TEMP/cream" --textures "$TEXTURES" \
+              --out "$RUNNER_TEMP/check-$s.tsv" --shard "$s" --shards 4 &
+          done
+          wait
+      - name: bundle
+        run: >
+          python3 scripts/preset_bundle.py build "$RUNNER_TEMP"/check-*.tsv
+          --presets "$RUNNER_TEMP/cream" --textures "$TEXTURES" --sources presets/sources.json
+          --version "$VERSION" --out dist
+          --release-url "https://github.com/${{ github.repository }}/releases/download/$TAG"
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            dist/lactea-presets-*.zip
+            dist/lactea-presets.json
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$TAG" dist/lactea-presets-*.zip dist/lactea-presets.json dist/SHA256SUMS
+          --repo "${{ github.repository }}" --title "Preset bundle $VERSION" --notes-file dist/NOTES.md --latest
