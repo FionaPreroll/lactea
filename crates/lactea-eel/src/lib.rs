@@ -47,7 +47,7 @@ mod rng;
 mod tree;
 
 pub use context::{CompileError, Context, Program, Var};
-pub use memory::{GlobalMemory, MEM_ITEMS};
+pub use memory::{GlobalMemory, MEM_BLOCK_BYTES, MEM_ITEMS};
 pub use ns::Dialect;
 pub use parser::DEFAULT_MAX_DEPTH;
 pub use rng::PROJECTM_DEFAULT_SEED;

@@ -314,7 +314,7 @@ impl Context {
         if global {
             self.write(Loc::GMem(i), v);
         } else {
-            self.mem.set(i, v);
+            self.mem.set(i, v, &self.global);
         }
     }
 
@@ -441,7 +441,7 @@ impl Context {
                     n = MAX_LOOP;
                 }
                 let mut i = 0;
-                while i < n {
+                while i < n && self.global.take_loop_iteration() {
                     last = self.opd(body);
                     i += 1;
                 }
@@ -453,7 +453,7 @@ impl Context {
                     let v = self.opd(cond);
                     if cond_true(*ns, v) {
                         left -= 1;
-                        if left != 0 {
+                        if left != 0 && self.global.take_loop_iteration() {
                             continue;
                         }
                     }

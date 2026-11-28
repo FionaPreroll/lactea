@@ -279,10 +279,12 @@ impl Context {
             Loc::Scratch(i) => self.scratch[i as usize] = v,
             Loc::Var(i) => self.vars[i as usize] = v,
             Loc::Reg(i) => self.global.set_reg(i as usize, v),
-            Loc::Mem(i) => self.mem.set(i, v),
+            Loc::Mem(i) => self.mem.set(i, v, &self.global),
             Loc::GMem(i) => {
                 let i = i as usize;
-                self.global.block(i >> 16)[i & BLOCK_MASK].store(v.to_bits(), Relaxed);
+                if let Some(b) = self.global.block(i >> 16) {
+                    b[i & BLOCK_MASK].store(v.to_bits(), Relaxed);
+                }
             }
         }
     }
@@ -409,7 +411,7 @@ impl Context {
                     n = MAX_LOOP;
                 }
                 let mut i = 0;
-                while i < n {
+                while i < n && self.global.take_loop_iteration() {
                     vp = self.place(&args[1], Loc::Scratch(*s));
                     i += 1;
                 }
@@ -423,7 +425,7 @@ impl Context {
                     let v = self.read(vp);
                     if cond_true(*ns, v) {
                         left -= 1;
-                        if left != 0 {
+                        if left != 0 && self.global.take_loop_iteration() {
                             continue;
                         }
                     }
@@ -464,7 +466,7 @@ impl Context {
                 let dest = range_arg(self.read(dp), *ns);
                 let src = range_arg(self.read(sp), *ns);
                 let count = range_arg(self.read(cp), *ns);
-                self.mem.copy(dest, src, count);
+                self.mem.copy(dest, src, count, &self.global);
                 dp
             }
             Node::Memset { s, args, ns } => {
@@ -474,7 +476,7 @@ impl Context {
                 let dest = range_arg(self.read(dp), *ns);
                 let count = range_arg(self.read(cp), *ns);
                 let v = self.read(vp);
-                self.mem.fill(dest, count, v);
+                self.mem.fill(dest, count, v, &self.global);
                 dp
             }
             // Plain value producers write into the caller-supplied cell.
