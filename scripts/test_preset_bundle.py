@@ -29,7 +29,9 @@ class Bundle(unittest.TestCase):
         (root / "presets/Fractal").mkdir(parents=True)
         (root / "presets/Geometric").mkdir(parents=True)
         (root / "textures").mkdir()
-        for p in ["Fractal/a.milk", "Fractal/b.milk", "Geometric/c.milk", "Geometric/d.milk", "Geometric/e.milk"]:
+        (root / "presets/! Transition").mkdir(parents=True)
+        for p in ["Fractal/a.milk", "Fractal/b.milk", "Geometric/c.milk", "Geometric/d.milk", "Geometric/e.milk",
+                  "! Transition/fade.milk"]:
             (root / "presets" / p).write_text(f"[preset00]\n// {p}\n")
         (root / "textures/clouds.jpg").write_bytes(b"jpeg")
         (root / "textures/unused.png").write_bytes(b"png")
@@ -43,6 +45,7 @@ class Bundle(unittest.TestCase):
             row("Geometric/c.milk", frame_loops=5_000_000),
             row("Geometric/d.milk", frame_ms=50.0),
             row("Geometric/e.milk"),
+            row("! Transition/fade.milk"),
         ]) + "\n")
         self.root = root
 

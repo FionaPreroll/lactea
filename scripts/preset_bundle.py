@@ -31,14 +31,21 @@ FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 INDEX_NAME = "lactea-presets.json"
 
 
+# Cream of the Crop's transition helpers ("Slow transition to black ..."): meant to run between two presets, they look
+# broken when a shuffled playlist shows one on its own.
+EXCLUDED_CATEGORIES = ("! Transition",)
+
+
 class Limits:
     """What a preset may need to be bundled. Defaults match the engine budgets infrasonic ships with."""
 
-    def __init__(self, loop_budget=1 << 20, memory_budget=32 << 20, frame_ms=8.0, gpu_ms=40.0):
+    def __init__(self, loop_budget=1 << 20, memory_budget=32 << 20, frame_ms=8.0, gpu_ms=40.0,
+                 excluded=EXCLUDED_CATEGORIES):
         self.loop_budget = loop_budget
         self.memory_budget = memory_budget
         self.frame_ms = frame_ms
         self.gpu_ms = gpu_ms
+        self.excluded = tuple(excluded)
 
     def as_dict(self):
         return {
@@ -46,6 +53,7 @@ class Limits:
             "memory_budget": self.memory_budget,
             "max_frame_cpu_ms": self.frame_ms,
             "max_frame_gpu_ms": self.gpu_ms,
+            "excluded_categories": list(self.excluded),
         }
 
 
@@ -83,6 +91,8 @@ def rejection(r, limits):
     """Why `r` stays out of the bundle, or `None`."""
     if r["status"] != "ok":
         return r["status"]
+    if r["path"].split("/")[0] in limits.excluded:
+        return "excluded category"
     if r["fallbacks"]:
         return "shader fallback"
     if r["missing"]:
@@ -146,7 +156,7 @@ on request of their authors. The selection keeps the presets that the Lactea eng
 
 
 def build(args):
-    limits = Limits(args.loop_budget, args.memory_budget, args.max_frame_ms, args.max_gpu_ms)
+    limits = Limits(args.loop_budget, args.memory_budget, args.max_frame_ms, args.max_gpu_ms, args.exclude)
     rows = read_reports(args.reports)
     kept, dropped = select(rows, limits)
     if not kept:
@@ -215,7 +225,7 @@ def build(args):
 
 
 def starter(args):
-    limits = Limits(args.loop_budget, args.memory_budget, args.max_frame_ms, args.max_gpu_ms)
+    limits = Limits(args.loop_budget, args.memory_budget, args.max_frame_ms, args.max_gpu_ms, args.exclude)
     kept, _ = select(read_reports(args.reports), limits)
     pool = [r for r in kept if not r["textures"]]
     by_cat = {}
@@ -241,6 +251,8 @@ def main(argv=None):
         p.add_argument("--memory-budget", type=int, default=32 << 20)
         p.add_argument("--max-frame-ms", type=float, default=8.0, help="mean CPU ms per frame")
         p.add_argument("--max-gpu-ms", type=float, default=40.0, help="mean device ms per frame")
+        p.add_argument("--exclude", action="append", default=list(EXCLUDED_CATEGORIES),
+                       help="top-level category left out (repeatable)")
     b = sub.choices["build"]
     b.add_argument("--presets", required=True)
     b.add_argument("--textures", required=True)
