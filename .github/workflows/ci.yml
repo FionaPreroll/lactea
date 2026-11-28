@@ -1,8 +1,9 @@
 name: ci
 
 # The library crates an embedding host (infrasonic's Android app) builds: format, lint, tests on the CPU and on
-# software Vulkan (lavapipe), the eel differential against projectm-eval, the Android targets, the MSRV and
-# cargo-deny. The fidelity loop against the projectM reference build stays manual (docs/fidelity.md).
+# software Vulkan (lavapipe) with coverage for Codecov, the eel differential against projectm-eval, the Android
+# targets, the MSRV and cargo-deny. The fidelity loop against the projectM reference build stays manual
+# (docs/fidelity.md).
 # Actions are pinned to commit SHAs; Dependabot keeps them current. Runners are pinned too: lavapipe from Mesa 26
 # (ubuntu-26.04, the current ubuntu-latest) crashes in the engine's GPU tests, Mesa 25.2 runs them.
 
@@ -58,6 +59,9 @@ jobs:
   test:
     name: test (CPU)
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Codecov upload over OIDC
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -65,14 +69,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
+          components: llvm-tools
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-llvm-cov
       - name: audio fixtures (python stdlib only)
         run: python3 fixtures/audio/gen_audio.py
-      - name: unit + integration tests
+      - name: unit + integration tests, with coverage
         run: >
-          cargo test
+          cargo llvm-cov --lcov --output-path lcov.info
           -p lactea-abi -p lactea-eel -p lactea-preset -p lactea-audio -p lactea-jpeg
           -p lactea-hlsl -p lactea-compare -p lactea-host
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: lcov.info
+          disable_search: true
+          flags: cpu
+          # pull requests from other repositories get no OIDC token; Codecov takes theirs without one
+          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          fail_ci_if_error: true
       # the stack-safety tests also run as the optimised code a host ships
       - name: nesting limits (release)
         run: cargo test --release -p lactea-eel -p lactea-hlsl --test limits
@@ -80,6 +96,9 @@ jobs:
   gpu-tests:
     name: test (software Vulkan)
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Codecov upload over OIDC
     env:
       WGPU_BACKEND: vulkan
       # a missing adapter fails the GPU tests instead of skipping them
@@ -91,12 +110,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
+          components: llvm-tools
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-llvm-cov
       - name: lavapipe + Vulkan headers (examples/c/vulkan.c is built by the lactea-capi tests)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libvulkan-dev
       - run: python3 fixtures/audio/gen_audio.py
-      - name: render / engine / cli tests
-        run: cargo test -p lactea-render -p lactea -p lactea-cli -p lactea-capi
+      - name: render / engine / cli tests, with coverage
+        run: cargo llvm-cov --lcov --output-path lcov.info -p lactea-render -p lactea -p lactea-cli -p lactea-capi
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: lcov.info
+          disable_search: true
+          flags: gpu
+          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          fail_ci_if_error: true
 
   eel-oracle:
     name: eel differential vs projectm-eval
