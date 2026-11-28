@@ -10,8 +10,14 @@ use crate::tree::{
     BITAND_DEF, BITOR_DEF, FuncDef, FuncKind, Loc, Node, lookup_func, lookup_func_ns, to_ns,
 };
 
-/// Default maximum tree depth accepted (the interpreter is recursive).
-pub(crate) const DEFAULT_MAX_DEPTH: u32 = 1000;
+/// Default [`Context::set_max_depth`]: the deepest expression tree (and parser recursion) a program may have.
+///
+/// The parser, the ns-eel2 preprocessor and the interpreter recurse once per level, and a stack overflow aborts the
+/// process, so the limit is sized for the stack rather than taken from projectm-eval (which has none): three times
+/// the deepest block of projectM's Cream of the Crop collection (123 levels in the ns-eel2 dialect, 44 in
+/// projectm-eval's) still compiles and runs on a 1 MiB thread stack in an optimised build; unoptimised code needs
+/// about 4 MiB (`tests/limits.rs`).
+pub const DEFAULT_MAX_DEPTH: u32 = 384;
 
 /// `prjm_eval_compiler_node_t`
 struct CNode {

@@ -125,12 +125,12 @@ impl Context {
         }
     }
 
-    /// Maximum expression tree depth accepted by [`compile`](Self::compile) (default 1000).
-    /// Deeper programs are rejected with a [`CompileError`].
+    /// Maximum expression tree depth accepted by [`compile`](Self::compile) (default
+    /// [`DEFAULT_MAX_DEPTH`](crate::DEFAULT_MAX_DEPTH)). Deeper programs are rejected with a [`CompileError`].
     ///
-    /// The parser and interpreter are recursive, so the limit is only as safe as the stack of
-    /// the calling thread: raising it far above the default can overflow the stack (abort)
-    /// before the limit is reached.  Size the thread stack accordingly when raising it.
+    /// The parser and interpreter are recursive, so the limit is only as safe as the stack of the threads that
+    /// compile and run the program: raising it above the default can overflow the stack (abort) before the limit is
+    /// reached. Size those stacks accordingly when raising it.
     pub fn set_max_depth(&mut self, depth: u32) {
         self.max_depth = depth;
     }
