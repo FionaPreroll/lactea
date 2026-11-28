@@ -12,43 +12,45 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// `target/<profile>`: the test binary lives in `target/<profile>/deps`.
-fn profile_dir() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    exe.parent().unwrap().parent().unwrap().to_path_buf()
-}
-
 fn have_gpu() -> bool {
     let instance = wgpu::Instance::default();
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).is_ok()
 }
 
-fn lib_present(dir: &Path) -> bool {
-    ["so", "dylib"]
-        .iter()
-        .any(|e| dir.join(format!("liblactea_capi.{e}")).exists())
-}
-
 /// The directory holding the shared library, (re)built first: cargo does not build the cdylib for
-/// integration tests, and a library left over from an older build would link stale symbols.
+/// integration tests, and a library left over from an older build would link stale symbols. The
+/// path comes from cargo's own artifact messages, which do not depend on how a cargo version lays
+/// out its target and build directories.
 fn library_dir() -> PathBuf {
-    let libdir = profile_dir();
     // The outer cargo no longer holds the build lock while tests run; the build is incremental.
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let mut cmd = Command::new(cargo);
-    cmd.args(["build", "-p", "lactea-capi", "--target-dir"])
-        .arg(libdir.parent().unwrap());
-    if libdir.file_name().is_some_and(|n| n == "release") {
+    cmd.args([
+        "build",
+        "-p",
+        "lactea-capi",
+        "--message-format=json-render-diagnostics",
+    ]);
+    if !cfg!(debug_assertions) {
         cmd.arg("--release");
     }
-    let st = cmd.status().expect("spawn cargo build");
-    assert!(st.success(), "cargo build -p lactea-capi failed");
+    let out = cmd.output().expect("spawn cargo build");
     assert!(
-        lib_present(&libdir),
-        "liblactea_capi shared library not found in {}",
-        libdir.display()
+        out.status.success(),
+        "cargo build -p lactea-capi failed: {}",
+        String::from_utf8_lossy(&out.stderr)
     );
-    libdir
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lib = stdout
+        .lines()
+        .filter(|l| {
+            l.contains("\"reason\":\"compiler-artifact\"") && l.contains("\"name\":\"lactea_capi\"")
+        })
+        .flat_map(|l| l.split('"'))
+        .find(|f| f.ends_with("liblactea_capi.so") || f.ends_with("liblactea_capi.dylib"))
+        .map(PathBuf::from)
+        .expect("cargo reported no liblactea_capi shared library");
+    lib.parent().expect("library directory").to_path_buf()
 }
 
 /// Compile `examples/c/<name>.c` into `<libdir>/lactea_capi_<name>_c`. `Ok(None)`: no C compiler.
