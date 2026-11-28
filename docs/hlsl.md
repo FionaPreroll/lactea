@@ -59,7 +59,8 @@ globals + functions + `@fragment fn fs_main(in: VsOut) -> @location(0) vec4<f32>
   (`GetRandomTexture` reads byte 6 of the raw name) is defeated by a quality prefix. The engine sets both options from
   `CompatRules::{max_rand_slot, rand_filter_raw_name}` (`strict = !rand_filter_raw_name`). The engine's `ShaderCache` key holds
   kind, source and every option that changes the output: `derivative_uniformity_off`, `floor_mod`, `projectm_flavor`, `md3`,
-  `beatdrop`, `gl_varying_fold`, `rand_max_slot`, `rand_strict_name`.
+  `beatdrop`, `gl_varying_fold`, `rand_max_slot`, `rand_strict_name`, `max_depth`, `max_loop_iterations` (the limits are
+  described in `security.md`).
 
 ## Semantics decisions
 

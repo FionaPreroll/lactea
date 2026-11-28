@@ -43,6 +43,9 @@ GL, WebGPU). It ships as:
   no C dependencies.
 - Soft and hard preset transitions, playlist/shuffle/history logic, projectM-style runtime parameters.
 - Deterministic by construction: same preset, audio and seed give the same pixels.
+- Safe with untrusted presets: no `unsafe` in the library crates, nesting limits that keep every input off a stack
+  overflow on a 1 MiB thread stack, and per-preset budgets for expression loops, expression memory and shader loops
+  that real presets never reach ([`docs/security.md`](docs/security.md)).
 - Rendering matches projectM within PSNR ≥ 40 dB / SSIM ≥ 0.98 on 99.8 % (single step) and 99.5 %
   (free run) of its 4169 comparable bundled presets (320×180, 30 frames), measured rather than
   eyeballed. Method, numbers and open issues: [`docs/fidelity.md`](docs/fidelity.md).
@@ -243,16 +246,16 @@ Direct3D hosts use the Rust `wgpu` API directly.
 | `lactea-capi` | C ABI (cdylib + staticlib, cbindgen header) | no, released as binaries |
 | `lactea-app` | standalone app | no, released as binaries |
 | `lactea-cli` | `fdrender`: deterministic dumps for fidelity work | no |
+| `lactea-preset-check` | renders a preset collection headless and reports load status, budget use and cost | no |
 | `lactea-eel-oracle` | differential tests against projectm-eval | no |
 
 Architecture and contracts: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Releases
 
-Versions, `CHANGELOG.md` and crates.io publishing are driven by [release-plz](https://release-plz.dev)
-from conventional commits. Merging its release PR tags `vX.Y.Z`; the tag builds the app and the C
-library for Linux, Windows and macOS (`.github/workflows/release.yml`) and attaches the archives,
-`SHA256SUMS` and the version's `CHANGELOG.md` section to the GitHub release.
+This repository is the fork [infrasonic](https://github.com/FionaPreroll/infrasonic) embeds; it publishes no crates
+or app binaries. Its releases are preset bundles: a tag `presets-v<N>` builds one from the collections pinned in
+`presets/sources.json` (`.github/workflows/presets.yml`, see [`docs/security.md`](docs/security.md#preset-bundles)).
 
 ## Contributing
 

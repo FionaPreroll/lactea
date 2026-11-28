@@ -190,11 +190,13 @@ pub struct ExpressionUsage {
     pub memory_refused: bool,
 }
 
-/// Default [`EngineConfig::loop_budget`].
-pub const DEFAULT_LOOP_BUDGET: Option<u64> = None;
+/// Default [`EngineConfig::loop_budget`]: 2^22 iterations per frame, about 290 times what the busiest preset of
+/// projectM's Cream of the Crop collection runs in one (14,396; `docs/security.md`).
+pub const DEFAULT_LOOP_BUDGET: Option<u64> = Some(1 << 22);
 
-/// Default [`EngineConfig::memory_budget`].
-pub const DEFAULT_MEMORY_BUDGET: Option<usize> = None;
+/// Default [`EngineConfig::memory_budget`]: 64 MiB per preset, what a single expression context could hold before;
+/// the hungriest preset of projectM's Cream of the Crop collection holds 8.5 MiB (`docs/security.md`).
+pub const DEFAULT_MEMORY_BUDGET: Option<usize> = Some(64 << 20);
 
 impl Default for EngineConfig {
     fn default() -> Self {
