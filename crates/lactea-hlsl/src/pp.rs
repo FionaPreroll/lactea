@@ -19,19 +19,52 @@ struct Cond {
     seen_else: bool,
 }
 
-pub fn preprocess(src: &str) -> Result<Vec<Tok>, TranslateError> {
+/// Tokens one [`preprocess`] call may produce by macro expansion, over every nested expansion.
+const EXPANSION_BUDGET: usize = 2_000_000;
+
+/// Work and nesting limits of one [`preprocess`] call. Macro arguments are expanded and `#if`
+/// expressions evaluated recursively, so both draw on one depth limit: deeper input is an error
+/// instead of a stack overflow.
+struct Limits {
+    budget: usize,
+    depth: u32,
+    max_depth: u32,
+}
+
+impl Limits {
+    fn enter(&mut self) -> Result<(), TranslateError> {
+        if self.depth >= self.max_depth {
+            return Err(TranslateError::Preprocess(format!(
+                "nesting deeper than {} levels",
+                self.max_depth
+            )));
+        }
+        self.depth += 1;
+        Ok(())
+    }
+}
+
+/// Preprocess `src`. `max_depth` bounds the nesting of macro calls in macro arguments and of
+/// `#if` expressions (see [`crate::Options::max_depth`]).
+pub fn preprocess(src: &str, max_depth: u32) -> Result<Vec<Tok>, TranslateError> {
     let toks = lex(src)?;
     let mut macros: HashMap<String, Macro> = HashMap::new();
     let mut out: Vec<Tok> = Vec::new();
     let mut conds: Vec<Cond> = Vec::new();
     let mut i = 0;
     let mut pending: Vec<Tok> = Vec::new(); // non-directive tokens, expanded in chunks
+    let mut limits = Limits {
+        budget: EXPANSION_BUDGET,
+        depth: 0,
+        max_depth,
+    };
     let flush = |pending: &mut Vec<Tok>,
                  macros: &HashMap<String, Macro>,
-                 out: &mut Vec<Tok>|
+                 out: &mut Vec<Tok>,
+                 limits: &mut Limits|
      -> Result<(), TranslateError> {
         if !pending.is_empty() {
-            let e = expand(std::mem::take(pending), macros)?;
+            let e = expand(std::mem::take(pending), macros, limits)?;
             out.extend(e);
         }
         Ok(())
@@ -54,14 +87,14 @@ pub fn preprocess(src: &str) -> Result<Vec<Tok>, TranslateError> {
                 None => (String::new(), vec![]), // null directive
             };
             // Macro definitions affect expansion of preceding tokens only; flush first.
-            flush(&mut pending, &macros, &mut out)?;
+            flush(&mut pending, &macros, &mut out, &mut limits)?;
             match name.as_str() {
                 "if" | "ifdef" | "ifndef" => {
                     let parent_active = active;
                     let v = if !parent_active {
                         false
                     } else if name == "if" {
-                        eval_cond(&rest, &macros)? != 0
+                        eval_cond(&rest, &macros, &mut limits)? != 0
                     } else {
                         let n = rest.first().and_then(|t| t.ident()).unwrap_or("");
                         let d = macros.contains_key(n);
@@ -84,7 +117,7 @@ pub fn preprocess(src: &str) -> Result<Vec<Tok>, TranslateError> {
                     if c.taken || !c.parent_active {
                         c.active = false;
                     } else {
-                        let v = eval_cond(&rest, &macros)? != 0;
+                        let v = eval_cond(&rest, &macros, &mut limits)? != 0;
                         c.taken = v;
                         c.active = v;
                     }
@@ -171,19 +204,24 @@ pub fn preprocess(src: &str) -> Result<Vec<Tok>, TranslateError> {
         }
         i += 1;
     }
-    flush(&mut pending, &macros, &mut out)?;
+    flush(&mut pending, &macros, &mut out, &mut limits)?;
     if !conds.is_empty() {
         return Err(TranslateError::Preprocess("unterminated #if".into()));
     }
     Ok(out)
 }
 
-fn expand(input: Vec<Tok>, macros: &HashMap<String, Macro>) -> Result<Vec<Tok>, TranslateError> {
+fn expand(
+    input: Vec<Tok>,
+    macros: &HashMap<String, Macro>,
+    limits: &mut Limits,
+) -> Result<Vec<Tok>, TranslateError> {
     let mut todo: VecDeque<Tok> = input.into();
     let mut out = Vec::new();
-    let mut budget = 2_000_000usize;
     while let Some(tok) = todo.pop_front() {
-        budget = budget
+        // one budget for the whole call: nested argument expansions cannot multiply it
+        limits.budget = limits
+            .budget
             .checked_sub(1)
             .ok_or_else(|| TranslateError::Preprocess("macro expansion too large".into()))?;
         let name = match tok.ident() {
@@ -248,9 +286,11 @@ fn expand(input: Vec<Tok>, macros: &HashMap<String, Macro>) -> Result<Vec<Tok>, 
                     )));
                 }
                 let mut eargs = Vec::new();
+                limits.enter()?;
                 for a in args {
-                    eargs.push(expand(a, macros)?);
+                    eargs.push(expand(a, macros, limits)?);
                 }
+                limits.depth -= 1;
                 let mut rep: Vec<Tok> = Vec::new();
                 for b in &m.body {
                     if let Some(p) = b.ident().and_then(|n| params.iter().position(|q| q == n)) {
@@ -317,7 +357,11 @@ fn paste(toks: Vec<Tok>) -> Result<Vec<Tok>, TranslateError> {
     Ok(out)
 }
 
-fn eval_cond(rest: &[Tok], macros: &HashMap<String, Macro>) -> Result<i64, TranslateError> {
+fn eval_cond(
+    rest: &[Tok],
+    macros: &HashMap<String, Macro>,
+    limits: &mut Limits,
+) -> Result<i64, TranslateError> {
     // handle `defined X` / `defined(X)` before expansion
     let mut pre: Vec<Tok> = Vec::new();
     let mut i = 0;
@@ -337,8 +381,12 @@ fn eval_cond(rest: &[Tok], macros: &HashMap<String, Macro>) -> Result<i64, Trans
             i += 1;
         }
     }
-    let e = expand(pre, macros)?;
-    let mut p = CondParser { t: &e, i: 0 };
+    let e = expand(pre, macros, limits)?;
+    let mut p = CondParser {
+        t: &e,
+        i: 0,
+        limits,
+    };
     let v = p.ternary()?;
     if p.i != e.len() {
         return Err(TranslateError::Preprocess(
@@ -351,6 +399,7 @@ fn eval_cond(rest: &[Tok], macros: &HashMap<String, Macro>) -> Result<i64, Trans
 struct CondParser<'a> {
     t: &'a [Tok],
     i: usize,
+    limits: &'a mut Limits,
 }
 
 impl CondParser<'_> {
@@ -360,7 +409,20 @@ impl CondParser<'_> {
             _ => None,
         }
     }
+    /// Runs `f` one nesting level deeper (`?:` arms, unary operators and parentheses recurse).
+    fn nest(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<i64, TranslateError>,
+    ) -> Result<i64, TranslateError> {
+        self.limits.enter()?;
+        let r = f(self);
+        self.limits.depth -= 1;
+        r
+    }
     fn ternary(&mut self) -> Result<i64, TranslateError> {
+        self.nest(Self::ternary_inner)
+    }
+    fn ternary_inner(&mut self) -> Result<i64, TranslateError> {
         let c = self.bin(0)?;
         if self.peek() == Some("?") {
             self.i += 1;
@@ -428,6 +490,9 @@ impl CondParser<'_> {
         Ok(l)
     }
     fn unary(&mut self) -> Result<i64, TranslateError> {
+        self.nest(Self::unary_inner)
+    }
+    fn unary_inner(&mut self) -> Result<i64, TranslateError> {
         match self.t.get(self.i) {
             Some(Tok { t: T::Punct(p), .. }) => {
                 let p = *p;
@@ -474,7 +539,7 @@ mod tests {
     use super::*;
 
     fn err(src: &str) -> String {
-        match preprocess(src) {
+        match preprocess(src, crate::DEFAULT_MAX_DEPTH) {
             Ok(_) => panic!("expected an error for {src:?}"),
             Err(e) => e.to_string(),
         }
@@ -484,7 +549,13 @@ mod tests {
     fn conditional_directive_order_is_checked() {
         assert!(err("#if 1\n#else\n#else\n#endif\n").contains("duplicate #else"));
         assert!(err("#if 1\n#else\n#elif 1\n#endif\n").contains("#elif after #else"));
-        assert!(preprocess("#if 0\n#elif 1\nx\n#else\ny\n#endif\n").is_ok());
+        assert!(
+            preprocess(
+                "#if 0\n#elif 1\nx\n#else\ny\n#endif\n",
+                crate::DEFAULT_MAX_DEPTH
+            )
+            .is_ok()
+        );
     }
 
     #[test]

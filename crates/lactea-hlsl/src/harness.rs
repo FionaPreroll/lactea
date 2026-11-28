@@ -288,7 +288,7 @@ pub fn glslang_source(
         }
     }
     text.push_str(user_part);
-    let toks = pp::preprocess(&text)?;
+    let toks = pp::preprocess(&text, crate::DEFAULT_MAX_DEPTH)?;
     // D3DX9 compiles `double` as float; glslang would emit real f64
     let toks: Vec<Tok> = toks
         .into_iter()

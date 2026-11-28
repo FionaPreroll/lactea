@@ -13,6 +13,9 @@ pub struct Parser {
     /// Parse like projectM's hlslparser (see [`Parser::bin_expr`]): `(float2(..) ..)` priority reset, casts swallow the
     /// rest of the expression, `?:` arms are binary expressions. Off = textbook HLSL precedence.
     pub pm_flavor: bool,
+    /// [`crate::Options::max_depth`]: deepest recursion of the parser.
+    pub max_depth: u32,
+    depth: u32,
 }
 
 type R<X> = Result<X, TranslateError>;
@@ -58,7 +61,32 @@ impl Parser {
             typedefs: HashMap::new(),
             prog: Program::default(),
             pm_flavor: false,
+            max_depth: crate::DEFAULT_MAX_DEPTH,
+            depth: 0,
         }
+    }
+
+    /// Runs `f` one recursion level deeper. Every cycle of the recursive descent passes through one of the guarded
+    /// rules (`stmt`, `assign_expr`, `terminal`, `init_list`), so the stack use is bounded by `max_depth`.
+    fn nest<X>(&mut self, f: impl FnOnce(&mut Self) -> R<X>) -> R<X> {
+        if self.depth >= self.max_depth {
+            return perr(format!("nesting deeper than {} levels", self.max_depth));
+        }
+        self.depth += 1;
+        let r = f(self);
+        self.depth -= 1;
+        r
+    }
+
+    /// Operator and postfix chains grow the tree in a loop, without recursion: the `links`-th link of a chain started
+    /// at the current recursion depth must stay within `max_depth` too, or the tree (whose drop is recursive) could be
+    /// arbitrarily deep before [`check_tree_depth`] sees it.
+    fn chain_link(&self, links: &mut u32) -> R<()> {
+        *links += 1;
+        if self.depth.saturating_add(*links) > self.max_depth {
+            return perr(format!("nesting deeper than {} levels", self.max_depth));
+        }
+        Ok(())
     }
 
     fn peek(&self) -> Option<&Tok> {
@@ -415,6 +443,10 @@ impl Parser {
     }
 
     fn init_list(&mut self) -> R<Expr> {
+        self.nest(Self::init_list_inner)
+    }
+
+    fn init_list_inner(&mut self) -> R<Expr> {
         self.expect("{")?;
         let mut v = Vec::new();
         while !self.is_p("}") {
@@ -490,6 +522,10 @@ impl Parser {
     }
 
     fn stmt(&mut self) -> R<Stmt> {
+        self.nest(Self::stmt_inner)
+    }
+
+    fn stmt_inner(&mut self) -> R<Stmt> {
         self.skip_attrs();
         if self.eat(";") {
             return Ok(Stmt::Empty);
@@ -612,6 +648,10 @@ impl Parser {
     }
 
     fn assign_expr(&mut self) -> R<Expr> {
+        self.nest(Self::assign_expr_inner)
+    }
+
+    fn assign_expr_inner(&mut self) -> R<Expr> {
         let l = self.bin_expr(0)?;
         let op = match self.peek() {
             Some(Tok { t: T::Punct(p), .. }) => match *p {
@@ -685,15 +725,18 @@ impl Parser {
             priority = 0;
         }
         let mut pending_op: Option<(BinOp, u8)> = None;
+        let mut links = 0;
         loop {
             let op = match pending_op.take() {
                 Some(o) => Some(o),
                 None => self.accept_binop(priority),
             };
             if let Some((op, prec)) = op {
+                self.chain_link(&mut links)?;
                 let r = self.bin_expr(prec)?;
                 e = Expr::Binary(op, Box::new(e), Box::new(r));
             } else if priority < 1 && self.eat("?") {
+                self.chain_link(&mut links)?;
                 // hlslparser parses both arms with `ParseBinaryExpression(1)` (no nested `?:`, no assignment), so
                 // `a ? b : c ? d : e` is `(a ? b : c) ? d : e`; textbook HLSL takes assignment expressions
                 let (a, b) = if self.pm_flavor {
@@ -732,6 +775,10 @@ impl Parser {
     /// `ParseTerminalExpression`: prefix operators, casts, `(float2(...` (returns with `true` = the closing `)` is
     /// still to be consumed by [`Self::bin_expr`]) and postfix chains.
     fn terminal(&mut self) -> R<(Expr, bool)> {
+        self.nest(Self::terminal_inner)
+    }
+
+    fn terminal_inner(&mut self) -> R<(Expr, bool)> {
         if let Some(Tok { t: T::Punct(p), .. }) = self.peek() {
             let p = *p;
             match p {
@@ -812,7 +859,11 @@ impl Parser {
 
     fn postfix(&mut self) -> R<Expr> {
         let mut e = self.primary()?;
+        let mut links = 0;
         loop {
+            if self.is_p(".") || self.is_p("[") || self.is_p("++") || self.is_p("--") {
+                self.chain_link(&mut links)?;
+            }
             if self.eat(".") {
                 let m = self.ident()?;
                 e = Expr::Member(Box::new(e), m);
@@ -897,4 +948,77 @@ impl Parser {
         }
         Ok(v)
     }
+}
+
+/// Reject a program whose syntax tree is deeper than `max_depth` nodes. Operator chains (`a + b + c ...`) and postfix
+/// chains (`a.x.x ...`, `a[0][0] ...`) are parsed in loops and nest without parser recursion; the passes after the
+/// parser walk the tree recursively, so the depth is measured here, with an explicit stack.
+pub fn check_tree_depth(prog: &Program, max_depth: u32) -> R<()> {
+    enum Node<'a> {
+        S(&'a Stmt),
+        E(&'a Expr),
+    }
+    let limit = max_depth as usize;
+    let mut todo: Vec<(Node, usize)> = Vec::new();
+    for g in &prog.globals {
+        if let Some(e) = &g.init {
+            todo.push((Node::E(e), 1));
+        }
+    }
+    for f in &prog.funcs {
+        todo.extend(f.body.iter().map(|s| (Node::S(s), 1)));
+    }
+    while let Some((node, d)) = todo.pop() {
+        if d > limit {
+            return perr(format!("nesting deeper than {max_depth} levels"));
+        }
+        let push_e = |e| (Node::E(e), d + 1);
+        match node {
+            Node::S(s) => match s {
+                Stmt::Block(v) => todo.extend(v.iter().map(|s| (Node::S(s), d + 1))),
+                Stmt::Decl(v) => todo.extend(v.iter().filter_map(|v| v.init.as_ref()).map(push_e)),
+                Stmt::Expr(e) | Stmt::Return(Some(e)) => todo.push(push_e(e)),
+                Stmt::If(c, a, b) => {
+                    todo.push(push_e(c));
+                    todo.push((Node::S(a), d + 1));
+                    if let Some(b) = b {
+                        todo.push((Node::S(b), d + 1));
+                    }
+                }
+                Stmt::For(init, cond, step, body) => {
+                    if let Some(i) = init {
+                        todo.push((Node::S(i), d + 1));
+                    }
+                    todo.extend(cond.iter().chain(step.iter()).map(push_e));
+                    todo.push((Node::S(body), d + 1));
+                }
+                Stmt::While(c, b) | Stmt::DoWhile(b, c) => {
+                    todo.push(push_e(c));
+                    todo.push((Node::S(b), d + 1));
+                }
+                Stmt::Return(None) | Stmt::Break | Stmt::Continue | Stmt::Discard | Stmt::Empty => {
+                }
+            },
+            Node::E(e) => match e {
+                Expr::Float(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Ident(_) => {}
+                Expr::Unary(_, a)
+                | Expr::IncDec { e: a, .. }
+                | Expr::Cast(_, a)
+                | Expr::Member(a, _) => todo.push(push_e(a)),
+                Expr::Binary(_, a, b) | Expr::Assign(_, a, b) | Expr::Index(a, b) => {
+                    todo.push(push_e(a));
+                    todo.push(push_e(b));
+                }
+                Expr::Cond(c, a, b) => {
+                    todo.push(push_e(c));
+                    todo.push(push_e(a));
+                    todo.push(push_e(b));
+                }
+                Expr::Comma(v) | Expr::Call(_, v) | Expr::Ctor(_, v) | Expr::InitList(v) => {
+                    todo.extend(v.iter().map(push_e))
+                }
+            },
+        }
+    }
+    Ok(())
 }

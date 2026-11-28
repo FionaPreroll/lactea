@@ -142,7 +142,18 @@ pub struct Options {
     /// `randNN` names must be exactly `randNN` or `randNN_...` (MD2, default) instead of any name that starts with
     /// `randNN` (projectM).
     pub rand_strict_name: bool,
+    /// Deepest nesting the translator accepts (default [`DEFAULT_MAX_DEPTH`]): recursion of the parser, depth of the
+    /// syntax tree, macro calls in macro arguments and `#if` expressions each count. The stages after parsing walk
+    /// the tree recursively, so deeper input is a [`TranslateError::Parse`] / [`TranslateError::Preprocess`]
+    /// instead of a stack overflow, which aborts the process. Raise it only together with the stack of the thread
+    /// that translates.
+    pub max_depth: u32,
 }
+
+/// Default [`Options::max_depth`]: three times the deepest shader of projectM's Cream of the Crop collection (21 of
+/// 15,602 shaders in 9,606 presets). At this limit every nesting shape translates on a 1 MiB thread stack (the size of
+/// an Android background thread), also in an unoptimised build (`tests/limits.rs`).
+pub const DEFAULT_MAX_DEPTH: u32 = 64;
 
 impl Default for Options {
     fn default() -> Self {
@@ -155,6 +166,7 @@ impl Default for Options {
             gl_varying_fold: false,
             rand_max_slot: 99,
             rand_strict_name: true,
+            max_depth: DEFAULT_MAX_DEPTH,
         }
     }
 }
@@ -243,11 +255,13 @@ pub fn translate_wrapped(
     full: &str,
     opts: &Options,
 ) -> Result<Translated, TranslateError> {
-    let toks = pp::preprocess(full)?;
+    let toks = pp::preprocess(full, opts.max_depth)?;
     let mut p = parse::Parser::new(toks);
     p.pm_flavor = opts.projectm_flavor;
+    p.max_depth = opts.max_depth;
     p.parse_program()?;
     let prog = p.prog;
+    parse::check_tree_depth(&prog, opts.max_depth)?;
     let mut tr = emit::Tr::new(&prog, opts.prelude());
     tr.floor_mod = opts.floor_mod;
     tr.pm_flavor = opts.projectm_flavor;
