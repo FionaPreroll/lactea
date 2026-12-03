@@ -11,7 +11,7 @@ use lactea_abi::PassKind;
 use lactea_hlsl::{Options as HlslOptions, TranslateError, Translated};
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Budget for decoded media: a few dozen photographic textures, or a long GIF.
 const MEDIA_BUDGET: usize = 128 << 20;
@@ -207,39 +207,43 @@ impl ShaderCache {
         }
     }
 
-    pub(crate) fn translate(
-        &mut self,
-        kind: PassKind,
-        src: &str,
-        opts: &HlslOptions,
-    ) -> Arc<Translation> {
-        let key = ShaderKey {
-            kind,
-            src: src.to_owned(),
-            derivative_uniformity_off: opts.derivative_uniformity_off,
-            floor_mod: opts.floor_mod,
-            projectm_flavor: opts.projectm_flavor,
-            md3: opts.md3,
-            beatdrop: opts.beatdrop,
-            gl_varying_fold: opts.gl_varying_fold,
-            rand_max_slot: opts.rand_max_slot,
-            rand_strict_name: opts.rand_strict_name,
-            max_depth: opts.max_depth,
-            max_loop_iterations: opts.max_loop_iterations,
-        };
-        if let Some(hit) = self.entries.get(&key) {
-            return hit;
-        }
-        let result = Arc::new(lactea_hlsl::translate(kind, src, opts));
-        let bytes = src.len() + result.as_ref().as_ref().map_or(0, |t| t.wgsl.len());
-        self.entries.insert(key, Arc::clone(&result), bytes);
-        result
-    }
-
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.entries.entries.len()
     }
+}
+
+/// [`lactea_hlsl::translate`] of `src`, from `cache` or translated now and kept there. The cache is shared with every
+/// [`Preparer`](crate::Preparer) of the engine; it is not locked while translating, so a load does not wait for a
+/// preparation that translates another shader.
+pub(crate) fn translate(
+    cache: &Mutex<ShaderCache>,
+    kind: PassKind,
+    src: &str,
+    opts: &HlslOptions,
+) -> Arc<Translation> {
+    let key = ShaderKey {
+        kind,
+        src: src.to_owned(),
+        derivative_uniformity_off: opts.derivative_uniformity_off,
+        floor_mod: opts.floor_mod,
+        projectm_flavor: opts.projectm_flavor,
+        md3: opts.md3,
+        beatdrop: opts.beatdrop,
+        gl_varying_fold: opts.gl_varying_fold,
+        rand_max_slot: opts.rand_max_slot,
+        rand_strict_name: opts.rand_strict_name,
+        max_depth: opts.max_depth,
+        max_loop_iterations: opts.max_loop_iterations,
+    };
+    let entries = || cache.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(hit) = entries().entries.get(&key) {
+        return hit;
+    }
+    let result = Arc::new(lactea_hlsl::translate(kind, src, opts));
+    let bytes = src.len() + result.as_ref().as_ref().map_or(0, |t| t.wgsl.len());
+    entries().entries.insert(key, Arc::clone(&result), bytes);
+    result
 }
 
 #[cfg(test)]
@@ -305,15 +309,18 @@ mod tests {
     #[test]
     fn translations_are_keyed_by_source_and_options() {
         let src = "shader_body\n{\nret = tex2D(sampler_main, uv).xyz;\n}";
-        let mut c = ShaderCache::new();
+        let c = Mutex::new(ShaderCache::new());
         let opts = HlslOptions::default();
-        let a = c.translate(PassKind::Comp, src, &opts);
+        let a = translate(&c, PassKind::Comp, src, &opts);
         assert!(a.is_ok());
-        assert!(Arc::ptr_eq(&a, &c.translate(PassKind::Comp, src, &opts)));
+        assert!(Arc::ptr_eq(&a, &translate(&c, PassKind::Comp, src, &opts)));
         let mut floor = HlslOptions::default();
         floor.floor_mod = true;
-        assert!(!Arc::ptr_eq(&a, &c.translate(PassKind::Comp, src, &floor)));
-        assert!(!Arc::ptr_eq(&a, &c.translate(PassKind::Warp, src, &opts)));
-        assert_eq!(c.len(), 3);
+        assert!(!Arc::ptr_eq(
+            &a,
+            &translate(&c, PassKind::Comp, src, &floor)
+        ));
+        assert!(!Arc::ptr_eq(&a, &translate(&c, PassKind::Warp, src, &opts)));
+        assert_eq!(c.lock().unwrap().len(), 3);
     }
 }

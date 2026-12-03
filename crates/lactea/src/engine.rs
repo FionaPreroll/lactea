@@ -1,6 +1,6 @@
 //! The engine: preset loading and the per-frame CPU pipeline (projectM `MilkdropPreset`).
 
-use crate::cache::{MediaCache, ShaderCache};
+use crate::cache::{MediaCache, ShaderCache, translate};
 use crate::md2_inputs::{Md2Frame, Md2Inputs, Md2Vars};
 use crate::md3_inputs::{Md3Frame, Md3Inputs, MouseState, new_analyzer, shader_ext, state_q64};
 use crate::media::Media;
@@ -30,7 +30,7 @@ use lactea_render::{
 };
 use params::clamp_mesh_size;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
 mod blend_patterns;
@@ -240,7 +240,7 @@ pub struct Engine {
     /// Textures and sprites the provider decoded, kept across preset loads (cleared with the provider).
     media_cache: MediaCache,
     /// Translated shaders, kept across preset loads.
-    shader_cache: ShaderCache,
+    shader_cache: Arc<Mutex<ShaderCache>>,
     /// The preset shown (the outgoing one during a soft cut). `None` until the first load.
     active: Option<Slot>,
     /// The preset fading in during a soft cut.
@@ -329,7 +329,7 @@ impl Engine {
             queue: queue.clone(),
             provider: None,
             media_cache: MediaCache::new(),
-            shader_cache: ShaderCache::new(),
+            shader_cache: Arc::new(Mutex::new(ShaderCache::new())),
             active: None,
             incoming: None,
             spare: Some(renderer),
@@ -572,6 +572,12 @@ impl Engine {
     // -----------------------------------------------------------------------------------------
     // preset loading
     // -----------------------------------------------------------------------------------------
+
+    /// A [`Preparer`](crate::Preparer) that prepares presets for this engine ahead of their [`Engine::load_preset`],
+    /// on any thread.
+    pub fn preparer(&self) -> crate::Preparer {
+        crate::Preparer::new(self, &self.shader_cache)
+    }
 
     /// Register user HLSL for the preset(s) with encrypted shaders carrying `handle` as `MD31` / `MD32`
     /// ([`EngineConfig::shader_overrides`]). Takes effect on the next load.
@@ -1120,130 +1126,13 @@ impl Engine {
         p: &Preset,
         report: &mut PresetReport,
     ) -> (Option<CompiledShader>, Option<CompiledShader>) {
-        let md2 = self.cfg.compat.md2_family();
-        // projectM lowers float `%` / `fmod` to GLSL `mod` (floor semantics); MD2/HLSL truncates. Its hlslparser also
-        // parses, emits asin/acos and prints float literals differently from the D3DX compiler (`projectm_flavor`).
-        let mut opts = HlslOptions::default();
-        opts.floor_mod = !md2;
-        opts.projectm_flavor = !md2;
-        let rules = self.cfg.compat.rules();
-        opts.md3 = rules.md3_shader_prelude;
-        opts.beatdrop = rules.md2_shader_inputs;
-        opts.gl_varying_fold = rules.gl_varying_fold;
-        opts.rand_max_slot = rules.max_rand_slot;
-        opts.rand_strict_name = !rules.rand_filter_raw_name;
-        opts.max_loop_iterations = self.cfg.shader_loop_budget;
-        let to_compiled = |t: &lactea_hlsl::Translated, report: &mut PresetReport| {
-            report.warnings.extend(t.warnings.iter().cloned());
-            CompiledShader {
-                wgsl: t.wgsl.clone(),
-                interface: t.interface.clone(),
-                folds: t.folds.clone(),
-            }
+        let settings = ShaderSettings {
+            cache: &self.shader_cache,
+            compat: self.cfg.compat,
+            overrides: &self.cfg.shader_overrides,
+            loop_budget: self.cfg.shader_loop_budget,
         };
-
-        // ---- warp ---------------------------------------------------------------------
-        let mut warp = None;
-        if p.warp_ps_version > 0 {
-            let text = match p
-                .md31_handle()
-                .and_then(|h| self.cfg.shader_overrides.get(&h))
-            {
-                Some(ShaderOverride { warp: Some(w), .. }) => Some(w.clone()),
-                _ => p.warp_shader.as_deref().map(code_to_source),
-            };
-            match text.filter(|t| !t.trim().is_empty()) {
-                Some(src) => match &*self.shader_cache.translate(PassKind::Warp, &src, &opts) {
-                    Ok(t) => {
-                        report.warp = ShaderOutcome::User;
-                        warp = Some(to_compiled(t, report));
-                    }
-                    Err(e) => {
-                        report.warp = ShaderOutcome::Fallback;
-                        log::warn!("warp shader fallback: {e}");
-                        report.shader_fallbacks.push(ShaderFallback {
-                            pass: PassKind::Warp,
-                            reason: e.to_string(),
-                            fallback: "default (no-shader) warp".into(),
-                        });
-                    }
-                },
-                None if md2 => {
-                    let src = default_warp_shader(p.base.decay, p.base.tex_wrap);
-                    match &*self.shader_cache.translate(PassKind::Warp, &src, &opts) {
-                        Ok(t) => {
-                            report.warp = ShaderOutcome::Default;
-                            warp = Some(to_compiled(t, report));
-                        }
-                        Err(e) => report.warnings.push(format!("default warp shader: {e}")),
-                    }
-                }
-                None => report.warp = ShaderOutcome::Default,
-            }
-        }
-
-        // ---- composite ----------------------------------------------------------------
-        let mut comp = None;
-        if p.comp_ps_version > 0 {
-            let text = match p
-                .md32_handle()
-                .and_then(|h| self.cfg.shader_overrides.get(&h))
-            {
-                Some(ShaderOverride { comp: Some(c), .. }) => Some(c.clone()),
-                _ => p.comp_shader.as_deref().map(code_to_source),
-            };
-            let default_src = if md2 {
-                default_comp_shader(
-                    p.base.gamma_adj,
-                    p.base.video_echo_alpha,
-                    p.base.video_echo_zoom,
-                    p.base.video_echo_orientation,
-                    p.base.shader,
-                    p.base.brighten,
-                    p.base.darken,
-                    p.base.solarize,
-                    p.base.invert,
-                    self.cfg.compat.rules().md3_md2_comp_effects,
-                )
-            } else {
-                PASSTHROUGH_COMP.to_string()
-            };
-            let user = text.filter(|t| !t.trim().is_empty());
-            let mut used_default = user.is_none();
-            if let Some(src) = &user {
-                match &*self.shader_cache.translate(PassKind::Comp, src, &opts) {
-                    Ok(t) => {
-                        report.comp = ShaderOutcome::User;
-                        comp = Some(to_compiled(t, report));
-                    }
-                    Err(e) => {
-                        report.comp = ShaderOutcome::Fallback;
-                        log::warn!("composite shader fallback: {e}");
-                        report.shader_fallbacks.push(ShaderFallback {
-                            pass: PassKind::Comp,
-                            reason: e.to_string(),
-                            fallback: "default composite shader".into(),
-                        });
-                        used_default = true;
-                    }
-                }
-            }
-            if used_default {
-                if report.comp != ShaderOutcome::Fallback {
-                    report.comp = ShaderOutcome::Default;
-                }
-                match &*self
-                    .shader_cache
-                    .translate(PassKind::Comp, &default_src, &opts)
-                {
-                    Ok(t) => comp = Some(to_compiled(t, report)),
-                    Err(e) => report
-                        .warnings
-                        .push(format!("default composite shader: {e}")),
-                }
-            }
-        }
-        (warp, comp)
+        build_shaders(&settings, p, report)
     }
 
     /// Hand the shaders to the renderer; wgpu rejecting a translated module is handled like a
@@ -2519,6 +2408,138 @@ fn per_pixel_vars(l: &mut Loaded, g: &MeshGeometry, out: &mut Vec<VertexVars>) {
         }
     }
     pp.prog = prog;
+}
+
+/// What the translation of a preset's shaders depends on besides the preset.
+pub(crate) struct ShaderSettings<'a> {
+    pub(crate) cache: &'a Mutex<ShaderCache>,
+    pub(crate) compat: Compat,
+    pub(crate) overrides: &'a HashMap<u64, ShaderOverride>,
+    pub(crate) loop_budget: Option<u32>,
+}
+
+/// Translate the preset's shaders following the PSVERSION rules of projectM (MilkDrop 2 with
+/// [`crate::Compat::md2_family`]), in mode `s.compat`.
+pub(crate) fn build_shaders(
+    s: &ShaderSettings<'_>,
+    p: &Preset,
+    report: &mut PresetReport,
+) -> (Option<CompiledShader>, Option<CompiledShader>) {
+    let md2 = s.compat.md2_family();
+    // projectM lowers float `%` / `fmod` to GLSL `mod` (floor semantics); MD2/HLSL truncates. Its hlslparser also
+    // parses, emits asin/acos and prints float literals differently from the D3DX compiler (`projectm_flavor`).
+    let mut opts = HlslOptions::default();
+    opts.floor_mod = !md2;
+    opts.projectm_flavor = !md2;
+    let rules = s.compat.rules();
+    opts.md3 = rules.md3_shader_prelude;
+    opts.beatdrop = rules.md2_shader_inputs;
+    opts.gl_varying_fold = rules.gl_varying_fold;
+    opts.rand_max_slot = rules.max_rand_slot;
+    opts.rand_strict_name = !rules.rand_filter_raw_name;
+    opts.max_loop_iterations = s.loop_budget;
+    let to_compiled = |t: &lactea_hlsl::Translated, report: &mut PresetReport| {
+        report.warnings.extend(t.warnings.iter().cloned());
+        CompiledShader {
+            wgsl: t.wgsl.clone(),
+            interface: t.interface.clone(),
+            folds: t.folds.clone(),
+        }
+    };
+
+    // ---- warp ---------------------------------------------------------------------
+    let mut warp = None;
+    if p.warp_ps_version > 0 {
+        let text = match p.md31_handle().and_then(|h| s.overrides.get(&h)) {
+            Some(ShaderOverride { warp: Some(w), .. }) => Some(w.clone()),
+            _ => p.warp_shader.as_deref().map(code_to_source),
+        };
+        match text.filter(|t| !t.trim().is_empty()) {
+            Some(src) => match &*translate(s.cache, PassKind::Warp, &src, &opts) {
+                Ok(t) => {
+                    report.warp = ShaderOutcome::User;
+                    warp = Some(to_compiled(t, report));
+                }
+                Err(e) => {
+                    report.warp = ShaderOutcome::Fallback;
+                    log::warn!("warp shader fallback: {e}");
+                    report.shader_fallbacks.push(ShaderFallback {
+                        pass: PassKind::Warp,
+                        reason: e.to_string(),
+                        fallback: "default (no-shader) warp".into(),
+                    });
+                }
+            },
+            None if md2 => {
+                let src = default_warp_shader(p.base.decay, p.base.tex_wrap);
+                match &*translate(s.cache, PassKind::Warp, &src, &opts) {
+                    Ok(t) => {
+                        report.warp = ShaderOutcome::Default;
+                        warp = Some(to_compiled(t, report));
+                    }
+                    Err(e) => report.warnings.push(format!("default warp shader: {e}")),
+                }
+            }
+            None => report.warp = ShaderOutcome::Default,
+        }
+    }
+
+    // ---- composite ----------------------------------------------------------------
+    let mut comp = None;
+    if p.comp_ps_version > 0 {
+        let text = match p.md32_handle().and_then(|h| s.overrides.get(&h)) {
+            Some(ShaderOverride { comp: Some(c), .. }) => Some(c.clone()),
+            _ => p.comp_shader.as_deref().map(code_to_source),
+        };
+        let default_src = if md2 {
+            default_comp_shader(
+                p.base.gamma_adj,
+                p.base.video_echo_alpha,
+                p.base.video_echo_zoom,
+                p.base.video_echo_orientation,
+                p.base.shader,
+                p.base.brighten,
+                p.base.darken,
+                p.base.solarize,
+                p.base.invert,
+                s.compat.rules().md3_md2_comp_effects,
+            )
+        } else {
+            PASSTHROUGH_COMP.to_string()
+        };
+        let user = text.filter(|t| !t.trim().is_empty());
+        let mut used_default = user.is_none();
+        if let Some(src) = &user {
+            match &*translate(s.cache, PassKind::Comp, src, &opts) {
+                Ok(t) => {
+                    report.comp = ShaderOutcome::User;
+                    comp = Some(to_compiled(t, report));
+                }
+                Err(e) => {
+                    report.comp = ShaderOutcome::Fallback;
+                    log::warn!("composite shader fallback: {e}");
+                    report.shader_fallbacks.push(ShaderFallback {
+                        pass: PassKind::Comp,
+                        reason: e.to_string(),
+                        fallback: "default composite shader".into(),
+                    });
+                    used_default = true;
+                }
+            }
+        }
+        if used_default {
+            if report.comp != ShaderOutcome::Fallback {
+                report.comp = ShaderOutcome::Default;
+            }
+            match &*translate(s.cache, PassKind::Comp, &default_src, &opts) {
+                Ok(t) => comp = Some(to_compiled(t, report)),
+                Err(e) => report
+                    .warnings
+                    .push(format!("default composite shader: {e}")),
+            }
+        }
+    }
+    (warp, comp)
 }
 
 #[cfg(test)]

@@ -39,6 +39,7 @@ mod md3_inputs;
 mod media;
 mod mxd3q;
 mod playlist;
+mod prepare;
 mod rng;
 mod runtime;
 mod sprites;
@@ -68,6 +69,7 @@ pub use playlist::{
     DEFAULT_RETRY_COUNT, FailedFn, Filter, INSERT_AT_END, LoadRequest, MAX_HISTORY, Playlist,
     SortOrder, SortPredicate, SwitchedFn,
 };
+pub use prepare::Preparer;
 pub use teacher::ForcedFrame;
 pub use textures::{Image, TextureProvider};
 
