@@ -197,16 +197,7 @@ fn build(
                          vs: &wgpu::ShaderModule,
                          buffers: &[Option<wgpu::VertexBufferLayout>],
                          blend: Option<wgpu::BlendState>| {
-        let color = Some(wgpu::ColorTargetState {
-            format: INTERNAL_FORMAT,
-            blend,
-            write_mask: wgpu::ColorWrites::COLOR,
-        });
-        let sink = Some(wgpu::ColorTargetState {
-            format: WARP_SINK_FORMAT,
-            blend: None,
-            write_mask: wgpu::ColorWrites::ALL,
-        });
+        let targets = targets(blend);
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(label),
             layout: Some(layout),
@@ -223,7 +214,7 @@ fn build(
                 module: &fs,
                 entry_point: Some(FRAGMENT_ENTRY),
                 compilation_options: Default::default(),
-                targets: &[color, sink][..if uv_sink { 2 } else { 1 }],
+                targets: &targets[..if uv_sink { 2 } else { 1 }],
             }),
             multiview_mask: None,
             cache: None,
@@ -279,6 +270,20 @@ fn build(
     })
 }
 
+/// The color target of a shader pass and the warp UV sink. The sink is never read, so it takes the color target's
+/// blend and write mask: targets that differ in either need `DownlevelFlags::INDEPENDENT_BLEND`, which GLES devices
+/// such as VideoCore V lack, and wgpu would reject every warp shader there.
+fn targets(blend: Option<wgpu::BlendState>) -> [Option<wgpu::ColorTargetState>; 2] {
+    let target = |format| {
+        Some(wgpu::ColorTargetState {
+            format,
+            blend,
+            write_mask: wgpu::ColorWrites::COLOR,
+        })
+    };
+    [target(INTERNAL_FORMAT), target(WARP_SINK_FORMAT)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +297,24 @@ mod tests {
             ),
             interface: ShaderInterface::default(),
             folds: Vec::new(),
+        }
+    }
+
+    /// Regression (VideoCore V, GLES): wgpu rejected every warp shader for the lack of `INDEPENDENT_BLEND`.
+    #[test]
+    fn the_uv_sink_needs_no_independent_blend() {
+        for blend in [
+            None,
+            blend_state(Blend::SrcAlpha),
+            blend_state(Blend::InvSrcAlpha),
+        ] {
+            let [Some(color), Some(sink)] = targets(blend) else {
+                panic!("two targets");
+            };
+            assert_eq!(
+                (sink.blend, sink.write_mask),
+                (color.blend, color.write_mask)
+            );
         }
     }
 

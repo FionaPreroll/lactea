@@ -588,7 +588,9 @@ struct Pipelines {
     bgl_warp_vs: wgpu::BindGroupLayout,
     /// projectM warp vertex stage + fixed-function fragment, keyed by `main_alpha`
     warp_tex: HashMap<bool, wgpu::RenderPipeline>,
-    warp_uv_readback: wgpu::RenderPipeline,
+    /// Only where the motion vector pass reads the GPU's warp UVs back ([`gpu_uv_readback`]): GLES devices may not
+    /// render to its `Rgba32Float` target.
+    warp_uv_readback: Option<wgpu::RenderPipeline>,
     bgl_blur: wgpu::BindGroupLayout,
     bgl_blit: wgpu::BindGroupLayout,
     bgl_mu: wgpu::BindGroupLayout,
@@ -700,6 +702,14 @@ fn padded_bytes_per_row(row_bytes: u32) -> u32 {
 /// to the browser's event loop, so such a wait never completes there: the web build reads nothing back and the
 /// motion vector pass uses the CPU port of the warp formula (`cpu_warp_uv`) instead of the GPU's own UVs.
 pub(crate) const SYNC_READBACK: bool = cfg!(not(target_arch = "wasm32"));
+
+/// Whether the motion vector pass waits for the GPU's own warp UVs every frame on `backend`, or uses the CPU port of
+/// the warp formula (`cpu_warp_uv`), which differs from them only by the GPU's math approximations. GLES has no
+/// asynchronous buffer read: wgpu maps the buffer while the driver waits for the whole frame, which costs weak
+/// devices (VideoCore V) a large part of their frame rate.
+fn gpu_uv_readback(backend: wgpu::Backend) -> bool {
+    SYNC_READBACK && backend != wgpu::Backend::Gl
+}
 
 /// Read an `Rgba8Unorm`-sized (4 bytes per texel) `w` x `h` texture back as tightly packed RGBA8 (row 0 = top).
 /// Submits its own copy and waits for it, so the frame's command buffers must have been submitted. Always an error
@@ -1797,7 +1807,13 @@ fn smooth_with_colors_into(
 
 #[cfg(test)]
 mod uv_output_tests {
-    use super::with_uv_output;
+    use super::{SYNC_READBACK, gpu_uv_readback, with_uv_output};
+
+    #[test]
+    fn gles_motion_vectors_use_the_cpu_warp_uvs() {
+        assert!(!gpu_uv_readback(wgpu::Backend::Gl));
+        assert_eq!(gpu_uv_readback(wgpu::Backend::Vulkan), SYNC_READBACK);
+    }
 
     /// Regression (`sin((uv.x - 0.5) * 100)` gave 15 480 wrong pixels in 13 frames): the warp shader's
     /// fragment entry gets projectM's second `texCoords` output so `uv` has two uses, like projectM's.
@@ -1808,7 +1824,7 @@ mod uv_output_tests {
         assert!(with_uv_output("this is not wgsl").is_none());
         assert!(out.contains("fn fs_main_color(in: VsOut) -> vec4<f32> {"));
         assert!(out.contains("fn fs_main(in: VsOut) -> WarpFsOut"));
-        assert!(out.contains("o.uv = in.uv.xy;"));
+        assert!(out.contains("o.uv = vec4<f32>(in.uv.xy, 0.0, 1.0);"));
         assert_eq!(out.matches("@fragment").count(), 1);
     }
 }

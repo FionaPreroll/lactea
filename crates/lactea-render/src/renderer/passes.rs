@@ -521,13 +521,14 @@ impl Renderer {
                 Some(self.warp_vs_bind_group(vu)),
             ),
         };
+        // never read: a tiled GPU need not write it out to memory
         let sink = pass.uv_sink.then_some(wgpu::RenderPassColorAttachment {
             view: &self.warp_sink.view,
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
                 load: wgpu::LoadOp::Clear(BLACK),
-                store: wgpu::StoreOp::Store,
+                store: wgpu::StoreOp::Discard,
             },
         });
         let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
