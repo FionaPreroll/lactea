@@ -1065,3 +1065,23 @@ fn frames_in_one_encoder_read_their_own_uploads() {
         );
     }
 }
+
+/// A frame recorded after the device was lost (a browser's GPU process crashed, a driver reset) records nothing
+/// useful but must not panic: the host sees the lost device and builds a new renderer.
+#[test]
+fn frames_after_a_lost_device_do_not_panic() {
+    let (device, queue) = gpu_or_skip!();
+    let (w, h) = (64, 48);
+    let mut r = shader_renderer(&device, &queue, w, h);
+    let (_t, view) = target(&device, w, h, wgpu::TextureFormat::Rgba8Unorm);
+    render(&mut r, &device, &queue, &moving_input(0), &view);
+    device.destroy();
+    // the calls on a lost device are invalid; a host sees that through its error handler, not through a panic
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    for n in 1..4 {
+        let mut enc = device.create_command_encoder(&Default::default());
+        let _ = r.render_frame(&mut enc, &moving_input(n), &view);
+        queue.submit(Some(enc.finish()));
+    }
+    let _ = pollster::block_on(scope.pop());
+}
