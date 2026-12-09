@@ -33,10 +33,12 @@ mod orchestrate;
 mod passes;
 mod pipelines;
 mod shader_passes;
+mod uploads;
 mod uv_readback;
 
 use pipelines::*;
 pub use shader_passes::ShaderPassBuilder;
+use uploads::{Slot, Uploads};
 use uv_readback::UvReadback;
 
 const INTERNAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -840,6 +842,8 @@ pub struct Renderer {
     blit_bg: std::cell::RefCell<Option<wgpu::BindGroup>>,
     /// Bind groups of blur passes 1.. keyed by their uniform values (see `Renderer::run_blur`); dropped on `resize`.
     blur_bg: std::cell::RefCell<Vec<Option<BlurBindGroup>>>,
+    /// The frame's uniforms and vertices, and the bind groups over them ([`Uploads`]).
+    uploads: std::cell::RefCell<Uploads>,
     rot: RotParams,
     pipes: std::sync::Arc<Pipelines>,
     /// `m_lpVS[0..2]` ping-pong; `main[main_idx]` holds the latest `main` image.
@@ -936,6 +940,12 @@ impl Renderer {
         self.write_rgba8(&t, rgba8, "inject_comp_source")?;
         self.comp_source_override = Some(t);
         Ok(())
+    }
+
+    /// Buffers and bind groups the renderer has created for its frames' uniforms, vertices and passes. Once a
+    /// steady run of frames is under way it stays constant: frames reuse them instead of creating new ones.
+    pub fn frame_objects_created(&self) -> u64 {
+        self.uploads.borrow().created()
     }
 
     /// Make the next frame's motion-vector pass use this warp UV grid (the previous frame's UVs).
@@ -1108,6 +1118,7 @@ impl Renderer {
             warp_indices,
             blit_bg: Default::default(),
             blur_bg: Default::default(),
+            uploads: std::cell::RefCell::new(Uploads::new(device)),
             rot,
             pipes,
             main,
@@ -1197,6 +1208,7 @@ impl Renderer {
         self.final_tex = create_target(d, width, height, "final");
         *self.blit_bg.borrow_mut() = None;
         self.blur_bg.borrow_mut().clear();
+        self.uploads.get_mut().forget_groups();
         self.blur = blur::blur_tex_sizes(width, height)
             .iter()
             .enumerate()
@@ -1656,8 +1668,9 @@ impl Renderer {
 
     /// Record one frame into `encoder`, ending with the composite blitted to `target`.
     ///
-    /// All per-frame GPU data is baked into buffers at record time, so frames may be recorded in
-    /// any order, but the encoder must be submitted before [`Renderer::read_stage`] is called.
+    /// All per-frame GPU data is copied into the renderer's buffers by commands recorded into `encoder`, so frames may
+    /// be recorded in any order and several into one encoder, but the encoder must be submitted before
+    /// [`Renderer::read_stage`] is called.
     /// `target` must be a view of a `cfg.width x cfg.height` texture of `cfg.output_format`.
     ///
     /// Fails with [`RenderError::Invalid`] (recording nothing) if `input.warp_uv` does not match the mesh or
