@@ -30,7 +30,7 @@ use lactea_render::{
 };
 use params::clamp_mesh_size;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use wgpu::util::DeviceExt;
 
 mod blend_patterns;
@@ -248,7 +248,9 @@ pub struct Engine {
     /// An idle renderer (the one every load builds into; also the base renderer before the first
     /// load). Invariant: `active` or `spare` is `Some`.
     spare: Option<Renderer>,
-    blender: Option<TransitionBlender>,
+    /// Built at the first soft cut, or ahead of it by a [`Preparer`](crate::Preparer): building its pipelines takes
+    /// long enough on some drivers to stall that frame.
+    blender: Arc<OnceLock<TransitionBlender>>,
     transition: Option<ActiveTransition>,
     clock: PresetClock,
     /// Owner of the expressions' `rand()` stream, shared by every preset (projectm-eval's static).
@@ -333,7 +335,7 @@ impl Engine {
             active: None,
             incoming: None,
             spare: Some(renderer),
-            blender: None,
+            blender: Arc::default(),
             transition: None,
             clock: PresetClock {
                 now: 0.0,
@@ -576,7 +578,7 @@ impl Engine {
     /// A [`Preparer`](crate::Preparer) that prepares presets for this engine ahead of their [`Engine::load_preset`],
     /// on any thread.
     pub fn preparer(&self) -> crate::Preparer {
-        crate::Preparer::new(self, &self.shader_cache)
+        crate::Preparer::new(self, &self.shader_cache, &self.blender, &self.device)
     }
 
     /// Register user HLSL for the preset(s) with encrypted shaders carrying `handle` as `MD31` / `MD32`
@@ -1538,7 +1540,7 @@ impl Engine {
         };
         let blender = self
             .blender
-            .get_or_insert_with(|| TransitionBlender::new(&self.device, self.cfg.output_format));
+            .get_or_init(|| TransitionBlender::new(&self.device, self.cfg.output_format));
         let params = TransitionParams::new(
             tr.kind,
             tr.rand_static,

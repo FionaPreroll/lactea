@@ -53,6 +53,8 @@ engine.force_next_frame(Some(ForcedFrame { vars, prev_main }));          // teac
   caches above, so a later `load_preset` of those bytes is left with the expression code, the init code and the
   textures. The output is the same with or without preparation. A host prepares the next preset while the current one
   plays; on wasm, where there is one thread, it can still choose a calmer frame for the work than the switch itself.
+  `prepare_transitions()` builds the pipelines of the soft cut (`Transition::Soft`) the same way; otherwise the first
+  soft cut builds them in its first frame, which on Metal took over a second.
 * `PresetReport`: `compat` (the mode the preset was loaded under), `warp`/`comp` `ShaderOutcome {NotUsed, User, Default,
   Fallback}`, `warnings`, `shader_fallbacks`, `unresolved_textures`, `resolved_textures`.
 * `EngineError {Parse, Compile{what,error}, Render, NoPreset, Unsupported, Milk2}`. On error the previous preset stays active.

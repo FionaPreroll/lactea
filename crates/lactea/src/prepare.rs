@@ -1,14 +1,14 @@
 //! Preset loads prepared ahead of time: the part of [`Engine::load_preset`] that depends only on the preset and the
-//! engine's settings, which is most of a load on a slow device.
+//! engine's settings, which is most of a load on a slow device, and the pipelines of the soft cut between presets.
 
 use crate::cache::ShaderCache;
 use crate::engine::{ShaderSettings, build_shaders};
 use crate::{Compat, Engine, PresetReport, ShaderOverride, compat_for_preset};
 use lactea_abi::PassKind;
 use lactea_preset::{Flavor, Preset};
-use lactea_render::ShaderPassBuilder;
+use lactea_render::{ShaderPassBuilder, TransitionBlender};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Prepares presets for the [`Engine`] it came from ([`Engine::preparer`]), on any thread: it picks the
 /// compatibility mode, translates the preset's shaders and builds their render pipelines, and keeps the results in
@@ -26,19 +26,38 @@ pub struct Preparer {
     compat: Compat,
     overrides: HashMap<u64, ShaderOverride>,
     loop_budget: Option<u32>,
+    blender: Arc<OnceLock<TransitionBlender>>,
+    device: wgpu::Device,
+    output_format: wgpu::TextureFormat,
 }
 
 impl Preparer {
-    pub(crate) fn new(engine: &Engine, shaders: &Arc<Mutex<ShaderCache>>) -> Self {
+    pub(crate) fn new(
+        engine: &Engine,
+        shaders: &Arc<Mutex<ShaderCache>>,
+        blender: &Arc<OnceLock<TransitionBlender>>,
+        device: &wgpu::Device,
+    ) -> Self {
         let cfg = engine.config();
         Preparer {
             shaders: Arc::clone(shaders),
             passes: engine.renderer().pass_builder(),
+            device: device.clone(),
             auto_compat: cfg.auto_compat,
             compat: cfg.compat,
             overrides: cfg.shader_overrides.clone(),
             loop_budget: cfg.shader_loop_budget,
+            blender: Arc::clone(blender),
+            output_format: cfg.output_format,
         }
+    }
+
+    /// Build the pipelines of the soft cut between two presets ([`crate::Transition::Soft`]), unless they are built
+    /// already. Otherwise the first soft cut builds them in its first frame, a stall of up to a second on some drivers
+    /// (Metal).
+    pub fn prepare_transitions(&self) {
+        self.blender
+            .get_or_init(|| TransitionBlender::new(&self.device, self.output_format));
     }
 
     /// Prepare the load of preset `bytes`. A preset that does not parse or whose shaders fail is prepared as far as
@@ -147,9 +166,12 @@ mod tests {
             if prepare {
                 let preparer = engine.preparer();
                 let bytes = p.clone().into_bytes();
-                std::thread::spawn(move || preparer.prepare(&bytes))
-                    .join()
-                    .unwrap();
+                std::thread::spawn(move || {
+                    preparer.prepare_transitions();
+                    preparer.prepare(&bytes)
+                })
+                .join()
+                .unwrap();
             }
             engine
                 .load_preset(p.as_bytes(), "p", Transition::Soft { seconds: 0.2 })
@@ -190,6 +212,32 @@ mod tests {
         assert_eq!(
             play(&mut prepared, &device, &queue, &presets, true),
             play(&mut plain, &device, &queue, &presets, false)
+        );
+    }
+
+    #[test]
+    fn a_soft_cut_uses_the_transitions_prepared_ahead() {
+        let (device, queue) = lactea_testutil::gpu_or_skip!();
+        let mut engine = engine(&device, &queue);
+        let preparer = engine.preparer();
+        assert!(preparer.blender.get().is_none(), "built only when asked");
+        let ahead = preparer.clone();
+        std::thread::spawn(move || ahead.prepare_transitions())
+            .join()
+            .unwrap();
+        let built = preparer.blender.get().map(std::ptr::from_ref);
+        assert!(built.is_some());
+        play(
+            &mut engine,
+            &device,
+            &queue,
+            &[preset(0.9), preset(0.2)],
+            false,
+        );
+        assert_eq!(
+            preparer.blender.get().map(std::ptr::from_ref),
+            built,
+            "the soft cut drew with the transitions prepared, not built anew"
         );
     }
 }
