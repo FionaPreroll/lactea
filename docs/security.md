@@ -51,6 +51,8 @@ Android app runs with a loop budget of 2^20, 32 MiB of expression memory and 4,0
 `.github/workflows/presets.yml` builds a bundle for a tag `presets-v<N>`: the upstream collections at the commits in
 `presets/sources.json`, every preset rendered on software Vulkan, the ones within the limits packed into
 `lactea-presets-<N>.zip` with a manifest of SHA-256 sums, an index `lactea-presets.json` (version, URL, SHA-256 and
-size of the archive) and build provenance (`gh attestation verify`). A host reads the index from
+size of the archive) and build provenance (`gh attestation verify`). Building and rendering run with a read-only token;
+only a second job, which runs nothing from the repository or the presets, may create the release. That keeps a write
+token away from the build; it does not vouch for the bundle, which is what the build job made. A host reads the index from
 `https://github.com/<repository>/releases/latest/download/lactea-presets.json` and verifies the archive and every file
 in it before using them.
