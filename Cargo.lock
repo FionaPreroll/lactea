@@ -1105,6 +1105,93 @@ dependencies = [
 ]
 
 [[package]]
+name = "infrasonic-lactea"
+version = "0.2.2"
+dependencies = [
+ "gif",
+ "image",
+ "infrasonic-lactea-abi",
+ "infrasonic-lactea-audio",
+ "infrasonic-lactea-eel",
+ "infrasonic-lactea-hlsl",
+ "infrasonic-lactea-preset",
+ "infrasonic-lactea-render",
+ "lactea-testutil",
+ "log",
+ "pollster",
+ "thiserror 2.0.21",
+ "wgpu",
+]
+
+[[package]]
+name = "infrasonic-lactea-abi"
+version = "0.2.2"
+dependencies = [
+ "bytemuck",
+ "naga",
+ "serde",
+]
+
+[[package]]
+name = "infrasonic-lactea-audio"
+version = "0.2.2"
+dependencies = [
+ "infrasonic-lactea-abi",
+ "serde_json",
+]
+
+[[package]]
+name = "infrasonic-lactea-eel"
+version = "0.2.2"
+
+[[package]]
+name = "infrasonic-lactea-hlsl"
+version = "0.2.2"
+dependencies = [
+ "bytemuck",
+ "image",
+ "infrasonic-lactea-abi",
+ "infrasonic-lactea-hlsl",
+ "insta",
+ "naga",
+ "pollster",
+ "serde_json",
+ "wgpu",
+]
+
+[[package]]
+name = "infrasonic-lactea-host"
+version = "0.2.2"
+dependencies = [
+ "image",
+ "infrasonic-lactea",
+ "infrasonic-lactea-jpeg",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
+name = "infrasonic-lactea-jpeg"
+version = "0.2.2"
+
+[[package]]
+name = "infrasonic-lactea-preset"
+version = "0.2.2"
+
+[[package]]
+name = "infrasonic-lactea-render"
+version = "0.2.2"
+dependencies = [
+ "bytemuck",
+ "image",
+ "infrasonic-lactea-abi",
+ "infrasonic-lactea-render",
+ "lactea-testutil",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "insta"
 version = "1.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1271,34 +1358,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
-name = "lactea"
-version = "0.2.2"
-dependencies = [
- "gif",
- "image",
- "lactea-abi",
- "lactea-audio",
- "lactea-eel",
- "lactea-hlsl",
- "lactea-preset",
- "lactea-render",
- "lactea-testutil",
- "log",
- "pollster",
- "thiserror 2.0.21",
- "wgpu",
-]
-
-[[package]]
-name = "lactea-abi"
-version = "0.2.2"
-dependencies = [
- "bytemuck",
- "naga",
- "serde",
-]
-
-[[package]]
 name = "lactea-app"
 version = "0.2.2"
 dependencies = [
@@ -1309,9 +1368,9 @@ dependencies = [
  "env_logger",
  "fastrand",
  "image",
- "lactea",
- "lactea-abi",
- "lactea-host",
+ "infrasonic-lactea",
+ "infrasonic-lactea-abi",
+ "infrasonic-lactea-host",
  "log",
  "parking_lot",
  "pipewire",
@@ -1323,21 +1382,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "lactea-audio"
-version = "0.2.2"
-dependencies = [
- "lactea-abi",
- "serde_json",
-]
-
-[[package]]
 name = "lactea-capi"
 version = "0.2.2"
 dependencies = [
  "ash",
  "cbindgen",
- "lactea",
- "lactea-host",
+ "infrasonic-lactea",
+ "infrasonic-lactea-host",
  "log",
  "pollster",
  "wgpu",
@@ -1349,12 +1400,12 @@ version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
- "lactea",
- "lactea-abi",
+ "infrasonic-lactea",
+ "infrasonic-lactea-abi",
+ "infrasonic-lactea-host",
+ "infrasonic-lactea-preset",
+ "infrasonic-lactea-render",
  "lactea-compare",
- "lactea-host",
- "lactea-preset",
- "lactea-render",
  "pollster",
  "serde_json",
  "wgpu",
@@ -1367,7 +1418,7 @@ dependencies = [
  "anyhow",
  "clap",
  "image",
- "lactea-abi",
+ "infrasonic-lactea-abi",
  "serde",
  "serde_json",
  "tempfile",
@@ -1375,52 +1426,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "lactea-eel"
-version = "0.2.2"
-
-[[package]]
 name = "lactea-eel-oracle"
 version = "0.2.2"
 dependencies = [
  "cc",
- "lactea-eel",
+ "infrasonic-lactea-eel",
  "libc",
  "proptest",
 ]
-
-[[package]]
-name = "lactea-hlsl"
-version = "0.2.2"
-dependencies = [
- "bytemuck",
- "image",
- "insta",
- "lactea-abi",
- "lactea-hlsl",
- "naga",
- "pollster",
- "serde_json",
- "wgpu",
-]
-
-[[package]]
-name = "lactea-host"
-version = "0.2.2"
-dependencies = [
- "image",
- "lactea",
- "lactea-jpeg",
- "pollster",
- "wgpu",
-]
-
-[[package]]
-name = "lactea-jpeg"
-version = "0.2.2"
-
-[[package]]
-name = "lactea-preset"
-version = "0.2.2"
 
 [[package]]
 name = "lactea-preset-check"
@@ -1428,21 +1441,8 @@ version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
- "lactea",
- "lactea-host",
- "wgpu",
-]
-
-[[package]]
-name = "lactea-render"
-version = "0.2.2"
-dependencies = [
- "bytemuck",
- "image",
- "lactea-abi",
- "lactea-render",
- "lactea-testutil",
- "pollster",
+ "infrasonic-lactea",
+ "infrasonic-lactea-host",
  "wgpu",
 ]
 
@@ -1450,7 +1450,7 @@ dependencies = [
 name = "lactea-testutil"
 version = "0.2.2"
 dependencies = [
- "lactea-render",
+ "infrasonic-lactea-render",
  "pollster",
  "wgpu",
 ]

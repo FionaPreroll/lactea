@@ -1,6 +1,6 @@
 [package]
-name = "lactea-hlsl"
-description = "MilkDrop HLSL (ps_2/ps_3 dialect + include.fx) to WGSL translator."
+name = "infrasonic-lactea-hlsl"
+description = "MilkDrop HLSL (ps_2/ps_3 dialect + include.fx) to WGSL translator. The fork of Lactea that infrasonic uses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,9 @@ keywords = ["milkdrop", "hlsl", "wgsl", "shader", "visualizer"]
 categories = ["graphics", "compilers"]
 include = ["src/**", "Cargo.toml", "README.md", "LICENSE-*", "THIRD_PARTY_NOTICES.md"]
 
+[lib]
+name = "lactea_hlsl"
+
 [features]
 # Internal: exposes the glslang reference-text builder (`harness`) used by this crate's differential tests.
 # Not part of the supported API.
@@ -21,7 +24,7 @@ testing = []
 lactea-abi.workspace = true
 
 [dev-dependencies]
-lactea-hlsl = { path = ".", features = ["testing"] }
+lactea-hlsl = { package = "infrasonic-lactea-hlsl", path = ".", features = ["testing"] }
 naga = { workspace = true, features = ["wgsl-in", "spv-in", "wgsl-out"] }
 wgpu = { workspace = true, features = ["naga-ir", "vulkan"] }
 pollster.workspace = true

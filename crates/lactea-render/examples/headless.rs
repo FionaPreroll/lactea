@@ -4,7 +4,7 @@
 //! Headless demo: hand-built `FrameInput` sequence (zoom + rotation + decay, main wave modes 0..7
 //! from a synthetic sine, one shape, one custom wave) rendered to PNGs in `out/render-example/`.
 //!
-//! `cargo run -p lactea-render --example headless`
+//! `cargo run -p infrasonic-lactea-render --example headless`
 
 // the synthetic waveform uses a short 2*pi literal and the frame is filled in field by field
 #![allow(clippy::approx_constant, clippy::field_reassign_with_default)]

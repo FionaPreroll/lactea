@@ -1,8 +1,8 @@
 //! Semantic differential: our WGSL vs glslang's SPIR-V of the same MD2-wrapped HLSL, rendered on
 //! the GPU at 64x64 from fixed deterministic inputs. Gate: max abs diff <= 2/255.
 //!
-//!   cargo test -p lactea-hlsl --test diff -- --nocapture                  (sample)
-//!   cargo test -p lactea-hlsl --test diff semantic_diff_full -- --ignored --nocapture
+//!   cargo test -p infrasonic-lactea-hlsl --test diff -- --nocapture                  (sample)
+//!   cargo test -p infrasonic-lactea-hlsl --test diff semantic_diff_full -- --ignored --nocapture
 //! Env: HLSL_DIFF_FILTER=<substring of label>, HLSL_DIFF_STEP=<n> (every n-th case in the sample),
 //!      HLSL_SABOTAGE="from=>to" (mutation-test the harness)
 mod common;

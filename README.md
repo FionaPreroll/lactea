@@ -112,7 +112,7 @@ queue.submit([enc.finish()]);
 Drop your own `.milk` / `.milk2` presets and textures on the page; audio comes from a file, the microphone or
 a built-in synthetic beat.
 
-Library crates compile for `wasm32-unknown-unknown` (`cargo check -p lactea --target
+Library crates compile for `wasm32-unknown-unknown` (`cargo check -p infrasonic-lactea --target
 wasm32-unknown-unknown`, covered by CI). The native-only code is `cfg`-gated: on the web target user shaders
 are not pre-validated by the engine (the browser reports validation errors asynchronously), and nothing is
 read back from the GPU synchronously (WebGPU maps buffers only between frames), so projectM-mode motion
@@ -230,7 +230,7 @@ Direct3D hosts use the Rust `wgpu` API directly.
 
 ## Crates
 
-| crate | role | crates.io |
+| crate | role | crates.io (as `infrasonic-<crate>`) |
 |---|---|---|
 | [`lactea`](crates/lactea) | engine: preset + expressions + audio + shaders driving the renderer | yes |
 | [`lactea-render`](crates/lactea-render) | wgpu port of the MilkDrop 2 frame pipeline; renders into a host texture | yes |
@@ -240,7 +240,7 @@ Direct3D hosts use the Rust `wgpu` API directly.
 | [`lactea-audio`](crates/lactea-audio) | bass/mid/treb, waveform and spectrum analysis | yes |
 | [`lactea-jpeg`](crates/lactea-jpeg) | JPEG decoder byte-identical to `stb_image` | yes |
 | [`lactea-abi`](crates/lactea-abi) | shared contract: shader constants, bindings, dump layout | yes |
-| `lactea-host` | native host helpers: texture directories, image/media/WAV decode, GPU init, preset scan | no |
+| `lactea-host` | native host helpers: texture directories, image/media/WAV decode, GPU init, preset scan | yes |
 | `lactea-testutil` | GPU helpers for tests | no |
 | `lactea-compare` | dump reader/writer, PSNR/SSIM/variable diffs, `fdcompare` CLI | no (repo tooling) |
 | `lactea-capi` | C ABI (cdylib + staticlib, cbindgen header) | no, released as binaries |
@@ -253,9 +253,13 @@ Architecture and contracts: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Releases
 
-This repository is the fork [infrasonic](https://github.com/FionaPreroll/infrasonic) embeds; it publishes no crates
-or app binaries. Its releases are preset bundles: a tag `presets-v<N>` builds one from the collections pinned in
-`presets/sources.json` (`.github/workflows/presets.yml`, see [`docs/security.md`](docs/security.md#preset-bundles)).
+This repository is the fork [infrasonic](https://github.com/FionaPreroll/infrasonic) embeds. It publishes the
+library crates infrasonic builds on as `infrasonic-lactea`, `infrasonic-lactea-abi`, `-audio`, `-eel`, `-hlsl`,
+`-host`, `-jpeg`, `-preset` and `-render`, so that infrasonic can go to crates.io; their library names stay
+`lactea_*`. A tag `infrasonic-vX.Y.Z` publishes them (`.github/workflows/release.yml`, see
+[`CONTRIBUTING.md`](CONTRIBUTING.md#releases)). No app binaries. The other releases are preset bundles: a tag
+`presets-v<N>` builds one from the collections pinned in `presets/sources.json` (`.github/workflows/presets.yml`,
+see [`docs/security.md`](docs/security.md#preset-bundles)).
 
 ## Contributing
 
