@@ -1,0 +1,50 @@
+name: release
+
+# The crates infrasonic builds on, published on crates.io as infrasonic-lactea-* for a tag infrasonic-vX.Y.Z (X.Y.Z =
+# the workspace version). Their library names stay lactea_*, so a host depends on them with
+# `lactea = { package = "infrasonic-lactea", version = "X.Y.Z" }`.
+# Only the job `publish` sees the token (secret CARGO_REGISTRY_TOKEN of the environment crates-io), and it builds
+# nothing, so no dependency's build script runs beside it: `check` packs and builds the same packages before.
+
+on:
+  push:
+    tags: ["infrasonic-v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Packages as crates.io gets them
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Tag and version agree
+        run: |
+          v=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "infrasonic-lactea") | .version')
+          [ "infrasonic-v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, but the workspace's version is $v" >&2; exit 1; }
+      - run: scripts/infrasonic-publish.sh --dry-run
+
+  publish:
+    name: Publish on crates.io
+    needs: check
+    runs-on: ubuntu-24.04
+    environment: crates-io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - run: scripts/infrasonic-publish.sh --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

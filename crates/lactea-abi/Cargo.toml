@@ -1,6 +1,6 @@
 [package]
-name = "lactea-abi"
-description = "Frozen cross-crate contract for lactea: MilkDrop 2 shader constants, binding layout, vertex format, dump layout."
+name = "infrasonic-lactea-abi"
+description = "Frozen cross-crate contract for lactea: MilkDrop 2 shader constants, binding layout, vertex format, dump layout. The fork of Lactea that infrasonic uses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ readme = "README.md"
 keywords = ["milkdrop", "projectm", "wgpu", "visualizer"]
 categories = ["graphics", "data-structures"]
 include = ["src/**", "Cargo.toml", "README.md", "LICENSE-*"]
+
+[lib]
+name = "lactea_abi"
 
 [dependencies]
 bytemuck.workspace = true

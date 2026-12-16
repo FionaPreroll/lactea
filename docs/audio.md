@@ -87,7 +87,7 @@ the spectrum; the ratios (`imm/long_avg`) amplify that slightly.
 
 ## Verification
 
-`CARGO_TARGET_DIR=target-presetaudio cargo test -p lactea-audio --release`
+`CARGO_TARGET_DIR=target-presetaudio cargo test -p infrasonic-lactea-audio --release`
 
 * exact: silence (all rel = 1 / 0 in BeatDrop), mono/quad channel handling, chunked vs single push
 * FFT vs an f64 DFT (1e-3 relative), equalise/envelope tables, DC bin = 0
@@ -98,7 +98,7 @@ the spectrum; the ratios (`imm/long_avg`) amplify that slightly.
 * aligner reduces frame-to-frame waveform RMS error on a drifting sine to < 20 % of the raw one
 * oracle: `tests/oracle_vars.rs` (ignored) compares `bass,mid,treb,*_att` to
   `out/ref/starter/*/vars/*.json`; run with
-  `cargo test -p lactea-audio --release --test oracle_vars -- --ignored --nocapture`
+  `cargo test -p infrasonic-lactea-audio --release --test oracle_vars -- --ignored --nocapture`
   (`LACTEA_ORACLE_OUT` overrides the directory). No oracle output existed when this was
   written, so no numeric comparison has been made yet.
 

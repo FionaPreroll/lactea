@@ -1,5 +1,5 @@
 # git-cliff configuration: Keep a Changelog format from conventional commits.
-# Used by release-plz (changelog_config) and by `git cliff` directly.
+# Used by `git cliff` (see CONTRIBUTING.md, Releases).
 
 [changelog]
 header = """

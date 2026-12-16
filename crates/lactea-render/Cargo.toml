@@ -1,6 +1,6 @@
 [package]
-name = "lactea-render"
-description = "wgpu backend reproducing the MilkDrop 2 frame pipeline; host-provided device, renders into any texture."
+name = "infrasonic-lactea-render"
+description = "wgpu backend reproducing the MilkDrop 2 frame pipeline; host-provided device, renders into any texture. The fork of Lactea that infrasonic uses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ readme = "README.md"
 keywords = ["milkdrop", "projectm", "wgpu", "visualizer", "renderer"]
 categories = ["graphics", "rendering", "multimedia"]
 include = ["src/**", "Cargo.toml", "README.md", "LICENSE-*"]
+
+[lib]
+name = "lactea_render"
 
 [features]
 # Hooks for comparing against a reference render: image injection, extra read-backs. Off by default.
@@ -39,7 +42,7 @@ pollster = { workspace = true }
 [dev-dependencies]
 image = { workspace = true }
 # the integration tests inject images and read stages back
-lactea-render = { path = ".", features = ["diagnostics"] }
+lactea-render = { package = "infrasonic-lactea-render", path = ".", features = ["diagnostics"] }
 lactea-testutil = { workspace = true }
 
 [package.metadata.docs.rs]

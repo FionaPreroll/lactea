@@ -1,6 +1,6 @@
 [package]
-name = "lactea"
-description = "MilkDrop engine: preset + expressions + audio + shaders driving lactea-render. Embeddable into any wgpu host."
+name = "infrasonic-lactea"
+description = "MilkDrop engine: preset + expressions + audio + shaders driving lactea-render. Embeddable into any wgpu host. The fork of Lactea that infrasonic uses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ readme = "README.md"
 keywords = ["milkdrop", "projectm", "visualizer", "wgpu", "music"]
 categories = ["graphics", "multimedia", "rendering"]
 include = ["src/**", "build.rs", "Cargo.toml", "README.md", "LICENSE-*"]
+
+[lib]
+name = "lactea"
 
 [dependencies]
 lactea-abi = { workspace = true }

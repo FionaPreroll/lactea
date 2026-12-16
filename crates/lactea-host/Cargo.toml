@@ -1,12 +1,17 @@
+# The engine crates never touch the filesystem; this one does, for the hosts that need it.
 [package]
-name = "lactea-host"
-description = "Host-side helpers shared by the lactea binaries and the C API: directory texture provider, image decoding, headless GPU setup, WAV reading."
+name = "infrasonic-lactea-host"
+description = "Host-side helpers shared by the lactea binaries and the C API: directory texture provider, image decoding, headless GPU setup, WAV reading. The fork of Lactea that infrasonic uses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-# The engine crates never touch the filesystem; this one does, for the hosts that need it.
-publish = false
+repository.workspace = true
+homepage.workspace = true
+include = ["src/**", "Cargo.toml"]
+
+[lib]
+name = "lactea_host"
 
 [dependencies]
 lactea = { workspace = true }

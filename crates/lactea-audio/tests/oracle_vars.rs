@@ -4,7 +4,7 @@
 //! `lactea_abi::dump`).  Run with
 //!
 //! ```text
-//! CARGO_TARGET_DIR=target-presetaudio cargo test -p lactea-audio --release \
+//! CARGO_TARGET_DIR=target-presetaudio cargo test -p infrasonic-lactea-audio --release \
 //!     --test oracle_vars -- --ignored --nocapture
 //! ```
 //!

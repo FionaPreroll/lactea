@@ -1,6 +1,6 @@
 [package]
-name = "lactea-preset"
-description = "MilkDrop .milk / .milk2 preset parser with MilkDrop 2/3 semantics and defaults."
+name = "infrasonic-lactea-preset"
+description = "MilkDrop .milk / .milk2 preset parser with MilkDrop 2/3 semantics and defaults. The fork of Lactea that infrasonic uses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,5 +11,8 @@ readme = "README.md"
 keywords = ["milkdrop", "projectm", "preset", "parser", "visualizer"]
 categories = ["parser-implementations", "multimedia"]
 include = ["src/**", "Cargo.toml", "README.md", "LICENSE-*"]
+
+[lib]
+name = "lactea_preset"
 
 [dependencies]

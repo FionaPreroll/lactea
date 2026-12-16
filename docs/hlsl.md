@@ -239,7 +239,7 @@ declared for the implicit sampler declarations.
 
 ## Verification
 
-All commands: `CARGO_TARGET_DIR=target-hlsl cargo test -p lactea-hlsl [--test X] -- --nocapture`.
+All commands: `CARGO_TARGET_DIR=target-hlsl cargo test -p infrasonic-lactea-hlsl [--test X] -- --nocapture`.
 
 * `corpus` — all 1423 warp/comp shaders of `/usr/share/projectM/presets` (701 warp + 722 comp): translate + naga validate; glslang baseline of "is this HLSL
   valid". `target-*/tmp/corpus-failures.txt` lists failures.

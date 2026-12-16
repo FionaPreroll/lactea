@@ -24,21 +24,21 @@ version = "0.2.2"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/M0Rf30/lactea"
-homepage = "https://github.com/M0Rf30/lactea"
+repository = "https://github.com/FionaPreroll/lactea"
+homepage = "https://github.com/FionaPreroll/lactea"
 authors = ["The Lactea Authors"]
 
 [workspace.dependencies]
-lactea-abi = { path = "crates/lactea-abi", version = "0.2.2" }
-lactea-eel = { path = "crates/lactea-eel", version = "0.2.2" }
-lactea-preset = { path = "crates/lactea-preset", version = "0.2.2" }
-lactea-audio = { path = "crates/lactea-audio", version = "0.2.2" }
-lactea-hlsl = { path = "crates/lactea-hlsl", version = "0.2.2" }
-lactea-jpeg = { path = "crates/lactea-jpeg", version = "0.2.2" }
-lactea-render = { path = "crates/lactea-render", version = "0.2.2" }
+lactea-abi = { package = "infrasonic-lactea-abi", path = "crates/lactea-abi", version = "0.2.2" }
+lactea-eel = { package = "infrasonic-lactea-eel", path = "crates/lactea-eel", version = "0.2.2" }
+lactea-preset = { package = "infrasonic-lactea-preset", path = "crates/lactea-preset", version = "0.2.2" }
+lactea-audio = { package = "infrasonic-lactea-audio", path = "crates/lactea-audio", version = "0.2.2" }
+lactea-hlsl = { package = "infrasonic-lactea-hlsl", path = "crates/lactea-hlsl", version = "0.2.2" }
+lactea-jpeg = { package = "infrasonic-lactea-jpeg", path = "crates/lactea-jpeg", version = "0.2.2" }
+lactea-render = { package = "infrasonic-lactea-render", path = "crates/lactea-render", version = "0.2.2" }
 lactea-compare = { path = "crates/lactea-compare", version = "0.2.2" }
-lactea = { path = "crates/lactea", version = "0.2.2" }
-lactea-host = { path = "crates/lactea-host", version = "0.2.2" }
+lactea = { package = "infrasonic-lactea", path = "crates/lactea", version = "0.2.2" }
+lactea-host = { package = "infrasonic-lactea-host", path = "crates/lactea-host", version = "0.2.2" }
 lactea-testutil = { path = "crates/lactea-testutil" }
 
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl"] }

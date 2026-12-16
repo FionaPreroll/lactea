@@ -79,8 +79,8 @@ jobs:
       - name: unit + integration tests, with coverage
         run: >
           cargo llvm-cov --lcov --output-path lcov.info
-          -p lactea-abi -p lactea-eel -p lactea-preset -p lactea-audio -p lactea-jpeg
-          -p lactea-hlsl -p lactea-compare -p lactea-host
+          -p infrasonic-lactea-abi -p infrasonic-lactea-eel -p infrasonic-lactea-preset -p infrasonic-lactea-audio -p infrasonic-lactea-jpeg
+          -p infrasonic-lactea-hlsl -p lactea-compare -p infrasonic-lactea-host
       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
         with:
           files: lcov.info
@@ -91,7 +91,7 @@ jobs:
           fail_ci_if_error: true
       # the stack-safety tests also run as the optimised code a host ships
       - name: nesting limits (release)
-        run: cargo test --release -p lactea-eel -p lactea-hlsl --test limits
+        run: cargo test --release -p infrasonic-lactea-eel -p infrasonic-lactea-hlsl --test limits
 
   gpu-tests:
     name: test (software Vulkan)
@@ -119,7 +119,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libvulkan-dev
       - run: python3 fixtures/audio/gen_audio.py
       - name: render / engine / cli tests, with coverage
-        run: cargo llvm-cov --lcov --output-path lcov.info -p lactea-render -p lactea -p lactea-cli -p lactea-capi
+        run: cargo llvm-cov --lcov --output-path lcov.info -p infrasonic-lactea-render -p infrasonic-lactea -p lactea-cli -p lactea-capi
       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
         with:
           files: lcov.info
@@ -158,7 +158,7 @@ jobs:
       # the ABIs infrasonic's Android app ships; linking is the app's job (cargo-ndk)
       - run: >
           for t in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android;
-          do cargo check --locked --target "$t" -p lactea -p lactea-host || exit 1; done
+          do cargo check --locked --target "$t" -p infrasonic-lactea -p infrasonic-lactea-host || exit 1; done
 
   msrv:
     name: MSRV (rust-version 1.88)
@@ -173,8 +173,22 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: >
           cargo check --locked
-          -p lactea-abi -p lactea-eel -p lactea-preset -p lactea-jpeg -p lactea-audio
-          -p lactea-hlsl -p lactea-render -p lactea -p lactea-host -p lactea-preset-check
+          -p infrasonic-lactea-abi -p infrasonic-lactea-eel -p infrasonic-lactea-preset -p infrasonic-lactea-jpeg -p infrasonic-lactea-audio
+          -p infrasonic-lactea-hlsl -p infrasonic-lactea-render -p infrasonic-lactea -p infrasonic-lactea-host -p lactea-preset-check
+
+  # The infrasonic-lactea* crates packed and built as crates.io would get them (release.yml publishes them).
+  crates:
+    name: crates.io packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: scripts/infrasonic-publish.sh --dry-run
 
   deny:
     name: cargo-deny (licenses, advisories, sources)

@@ -309,7 +309,7 @@ development tools. Results and open issues: `docs/fidelity.md`.
 
 ## Tests
 
-`CARGO_TARGET_DIR=target-engine cargo test -p lactea -p lactea-cli` (GPU helpers shared through `crates/lactea-testutil`: `gpu()`, `gpu_or_skip!`, `read_rgba8`, `quiet_input`; `LACTEA_REQUIRE_GPU=1` turns a missing adapter into a failure) — unit tests (random streams,
+`CARGO_TARGET_DIR=target-engine cargo test -p infrasonic-lactea -p lactea-cli` (GPU helpers shared through `crates/lactea-testutil`: `gpu()`, `gpu_or_skip!`, `read_rgba8`, `quiet_input`; `LACTEA_REQUIRE_GPU=1` turns a missing adapter into a failure) — unit tests (random streams,
 texture-pick rules, variable tables), `tests/smoke.rs` (corpus presets render 30 frames each through the
 engine at 160×90 with a wgpu validation error scope; compile failure / empty preset / unresolved textures),
 CLI end-to-end (`tests/cli.rs`: identical runs are byte-identical; a teacher run fed with a free run's own
