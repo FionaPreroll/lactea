@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "infrasonic-lactea"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gif",
  "image",
@@ -1125,7 +1125,7 @@ dependencies = [
 
 [[package]]
 name = "infrasonic-lactea-abi"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "bytemuck",
  "naga",
@@ -1134,7 +1134,7 @@ dependencies = [
 
 [[package]]
 name = "infrasonic-lactea-audio"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "infrasonic-lactea-abi",
  "serde_json",
@@ -1142,11 +1142,11 @@ dependencies = [
 
 [[package]]
 name = "infrasonic-lactea-eel"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "infrasonic-lactea-hlsl"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "bytemuck",
  "image",
@@ -1161,7 +1161,7 @@ dependencies = [
 
 [[package]]
 name = "infrasonic-lactea-host"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "infrasonic-lactea",
@@ -1172,15 +1172,15 @@ dependencies = [
 
 [[package]]
 name = "infrasonic-lactea-jpeg"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "infrasonic-lactea-preset"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "infrasonic-lactea-render"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "bytemuck",
  "image",
@@ -1359,7 +1359,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "lactea-app"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "lactea-capi"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ash",
  "cbindgen",
@@ -1396,7 +1396,7 @@ dependencies = [
 
 [[package]]
 name = "lactea-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "lactea-compare"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -1427,7 +1427,7 @@ dependencies = [
 
 [[package]]
 name = "lactea-eel-oracle"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "cc",
  "infrasonic-lactea-eel",
@@ -1437,7 +1437,7 @@ dependencies = [
 
 [[package]]
 name = "lactea-preset-check"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "lactea-testutil"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "infrasonic-lactea-render",
  "pollster",

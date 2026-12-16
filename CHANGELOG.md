@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [infrasonic-v0.2.3] - 2026-12-16
+
+The first release of this fork on crates.io, as `infrasonic-lactea*` (`infrasonic-v0.2.2` stopped half-way at
+crates.io's limit for new crates).
+
+### Changed
+
+- **build:** the library crates are published as `infrasonic-lactea`, `-abi`, `-audio`, `-eel`, `-hlsl`, `-host`,
+  `-jpeg`, `-preset` and `-render`; their library names stay `lactea_*`
+- Everything this fork changed since 0.2.2: the limits and budgets of [`docs/security.md`](docs/security.md),
+  preset loads and soft cuts prepared ahead of time, buffers and bind groups reused across frames, per-vertex code
+  run many vertices at a time, warp shaders on GLES devices without independent blend, no panic when a frame is
+  uploaded after the device was lost
+
 ## [0.2.2] - 2026-10-13
 
 ### Added
